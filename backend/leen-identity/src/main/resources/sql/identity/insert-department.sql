@@ -1,1 +1,0 @@
-insert into department(name) values(?)

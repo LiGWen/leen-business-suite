@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.manufacturing.repository.ReservationMapper">
+  <select id="capacities" resultType="com.leen.suite.manufacturing.repository.WorkOrders$Capacity">
+    SELECT d.id, d.title, d.qty, MAX(r.end_day) AS last_day FROM document d
+    LEFT JOIN reservation r ON r.line_id = d.id WHERE d.kind = 'line'
+    GROUP BY d.id, d.title, d.qty ORDER BY d.id
+  </select>
+</mapper>

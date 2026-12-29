@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.manufacturing.repository.StockMapper">
+  <select id="availableRaw" resultType="long">
+    SELECT COALESCE(MAX(available), 0) FROM raw_balance WHERE item_name = #{code}
+  </select>
+  <select id="finishedOnHand" resultType="long">
+    SELECT COALESCE(SUM(units_delta), 0) FROM inventory_movement WHERE movement_type IN ('FINISHED_IN','FINISHED_OUT')
+  </select>
+  <select id="balances" resultType="com.leen.suite.manufacturing.repository.StockLedger$Balance">
+    SELECT item_name, on_hand, reserved, available FROM raw_balance
+  </select>
+  <select id="recent" resultType="com.leen.suite.manufacturing.repository.StockLedger$Movement">
+    SELECT source_id, movement_type, item_name, units_delta, operator_name, moved_at FROM inventory_movement
+    <if test="keyword != ''">WHERE POSITION(LOWER(#{keyword}) IN LOWER(item_name)) > 0</if>
+    ORDER BY moved_at DESC NULLS LAST, source_id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+</mapper>

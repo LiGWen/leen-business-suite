@@ -38,12 +38,12 @@
 
 先读[第七课](modules.md)了解项目导入方式。以下路径都位于 [CRM 源码包](../backend/leen-crm/src/main/java/com/leen/suite/crm) 下：
 
-- 查档案：从 [CustomerPanel.vue](../web/src/features/crm/CustomerPanel.vue) 到 `controller/CustomerController`，再到 `application/CustomerQuery`。控制器处理 HTTP 参数，应用服务检查权限，`repository/CustomerDirectory` 定义查询能力。`infrastructure/JdbcCustomerDirectory` 分开汇总跟进与合同再关联客户，避免两张明细表直接连接造成金额重复。
-- 建商机：`application/Sales.create` 构造 `domain/Opportunity`，校验产品、数量和金额。`repository/SalesRepository` 是写入接口；`infrastructure/JdbcSalesRepository` 负责查找或创建客户。首次并发录入用定义锁串行复查，数据库另有唯一约束。
-- 点成交：在 `Sales.update` 和 `JdbcSalesRepository.convert` 下断点。先锁原商机并验证经办权；生成订单只使用原商机编号和实际经办人，数量和金额从数据库报价复制。状态、合同和审计在 [Workflow](../backend/leen-app/src/main/java/com/leen/suite/app/Workflow.java) 同一事务提交。
+- 查档案：从 [CustomerPanel.vue](../web/src/features/crm/CustomerPanel.vue) 到 `controller/CustomerController`，再到 `application/CustomerQuery`。控制器处理 HTTP 参数，应用服务检查权限，`repository/CustomerDirectory` 定义查询能力。`infrastructure/CustomerMapper` 直接实现查询接口，[客户搜索映射](../backend/leen-crm/src/main/resources/mapper/crm/CustomerMapper.xml) 分开汇总跟进与合同再关联客户，避免两张明细表直接连接造成金额重复。
+- 建商机：`application/Sales.create` 构造 `domain/Opportunity`，校验产品、数量和金额。`repository/SalesRepository` 是写入接口；`infrastructure/MybatisSalesRepository` 负责查找或创建客户。首次并发录入用定义锁串行复查，数据库另有唯一约束。
+- 点成交：在 `Sales.update` 和 `MybatisSalesRepository.convert` 下断点。先锁原商机并验证经办权；生成订单只使用原商机编号和实际经办人，数量和金额从数据库报价复制。状态、合同和审计在 [Workflow](../backend/leen-app/src/main/java/com/leen/suite/app/Workflow.java) 同一事务提交。
 - 查工单：[WorkOrders](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/repository/WorkOrders.java) 统一创建手工排产、自动排程、返工和补产工单。[StockLedger](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/repository/StockLedger.java) 追加库存流水；[MovementType](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/domain/MovementType.java) 校验来源和正负号。
 
-[架构测试](../backend/leen-app/src/test/java/com/leen/suite/app/ModuleBoundariesTest.java) 同时验证 Maven 模块间和 CRM 包内的依赖方向。比如控制器不能绕过应用服务直接引用持久化实现，CRM 中的 JDBC 访问只能放到 `infrastructure`。其他业务域按实际复杂度逐步分层，不要求每个菜单都建五个空目录。
+[架构测试](../backend/leen-app/src/test/java/com/leen/suite/app/ModuleBoundariesTest.java) 同时验证 Maven 模块间和 CRM 包内的依赖方向。比如控制器不能绕过应用服务直接引用持久化实现，CRM 中的 MyBatis-Plus 依赖只能放到 `infrastructure`。其他业务域按实际复杂度逐步分层，不要求每个菜单都建五个空目录。
 
 ## 5. 升级时核对什么？
 

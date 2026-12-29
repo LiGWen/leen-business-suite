@@ -1,10 +1,8 @@
 package com.leen.suite.manufacturing;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
 import com.leen.suite.kernel.Command;
+import com.leen.suite.manufacturing.repository.MaterialRepository.Part;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 按固定版本展开多级物料清单。缓存只在一次查询或排产中复用，避免同一子件被重复展开。 */
 final class BillOfMaterials {
@@ -17,14 +15,13 @@ final class BillOfMaterials {
     private final Map<Long, String> names = new HashMap<>();
     private final Map<Long, Recipe> cache = new HashMap<>();
 
-    BillOfMaterials(JdbcTemplate db) {
-        db.query(sql("manufacturing/list-bom-links"), rs -> {
-            long id = rs.getLong(1);
-            names.put(id, rs.getString(2));
+    BillOfMaterials(List<Part> parts) {
+        for (Part part : parts) {
+            names.put(part.productId(), part.product());
             lines
-                .computeIfAbsent(id, k -> new ArrayList<>())
-                .add(new Line(rs.getString(3), rs.getInt(4), rs.getObject(5, Long.class)));
-        });
+                .computeIfAbsent(part.productId(), k -> new ArrayList<>())
+                .add(new Line(part.code(), part.units(), part.child()));
+        }
     }
 
     Map<String, Integer> parts(long revision) {

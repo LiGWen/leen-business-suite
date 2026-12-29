@@ -1,6 +1,6 @@
 package com.leen.suite.app;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
+import static com.leen.suite.app.TestSql.sql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;

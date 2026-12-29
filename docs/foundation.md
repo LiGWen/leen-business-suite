@@ -21,7 +21,7 @@
 
 客户端向 `/api/crm/customers/search`、`/api/wms/movements/search` 或 `/api/admin/operations/search` 发送 POST，正文示例 `{"keyword":"department.create","page":1}`。携带同源会话、`Content-Type: application/json` 与 `X-Leen: 1`。省略关键词默认全部，页码默认 1，最多 1000000，关键词最多 120 字。每页 10 条，响应为 `records` 与 `more`。客户和库存保留 0.7 版 GET，沿用同一权限。日志按账号、动作或编号匹配，查询日志本身不生成新的成功操作记录。
 
-[SqlFiles](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/SqlFiles.java) 按固定键从模块类路径读取 UTF-8 SQL 并缓存，JDBC 负责参数绑定，Flyway 管结构。这样保留现有事务和锁语义，下钻到 [操作查询 SQL](../backend/leen-app/src/main/resources/sql/app/search-operations.sql) 就能独立审阅。测试的临时模式名称只用程序生成的唯一标识，不来自请求。`node tools/check-sql.mjs` 检查常见内联语句、重复键、缺失、越界和未使用资源；这是静态约束，不能取代数据库执行测试。
+[MyBatis-Plus](persistence.md) 生成单表读写，复杂查询、视图投影与行锁在各模块的 Mapper XML 中声明。以[操作记录](../backend/leen-app/src/main/java/com/leen/suite/app/audit/OperationMapper.java)为例，新增使用 `BaseMapper.insert`，管理员检索使用[分页查询映射](../backend/leen-app/src/main/resources/mapper/app/OperationMapper.xml)。Flyway 管结构。`node tools/check-sql.mjs` 检查常见内联语句、映射归属与测试资源；Spring 集成测试验证真实绑定和执行。
 
 ## 为什么只引入这些基础服务
 

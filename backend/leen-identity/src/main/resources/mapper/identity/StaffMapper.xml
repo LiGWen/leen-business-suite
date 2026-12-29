@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.identity.StaffMapper">
+  <select id="authenticateByName" resultType="com.leen.suite.identity.StaffIdentity">
+    SELECT a.username, a.password_hash, a.role_key, d.name, a.enabled, a.revision
+    FROM staff_account a JOIN department d ON d.id = a.department_id
+    WHERE a.username = #{username}
+  </select>
+</mapper>

@@ -1,17 +1,15 @@
 package com.leen.suite.manufacturing;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
 import com.leen.suite.kernel.AccessPolicy;
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.domain.MovementType;
+import com.leen.suite.manufacturing.repository.MaterialRepository;
 import com.leen.suite.manufacturing.repository.StockLedger;
 import com.leen.suite.manufacturing.repository.WorkOrders;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** 物料按整件收发。子件展开为原料需求，与总装直接用料共用库存，不单独扣半成品。 */
@@ -35,12 +33,18 @@ class Materials implements ActionModule {
     private final WorkOrders workOrders;
     private final StockLedger stock;
     private final Ledger ledger;
-    private final JdbcTemplate db;
+    private final MaterialRepository catalog;
 
-    Materials(Ledger ledger, JdbcTemplate db, WorkOrders workOrders, StockLedger stock, PurchaseRequest approvals) {
+    Materials(
+        Ledger ledger,
+        MaterialRepository catalog,
+        WorkOrders workOrders,
+        StockLedger stock,
+        PurchaseRequest approvals
+    ) {
         this.approvals = approvals;
         this.ledger = ledger;
-        this.db = db;
+        this.catalog = catalog;
         this.workOrders = workOrders;
         this.stock = stock;
     }
@@ -83,9 +87,9 @@ class Materials implements ActionModule {
             new Ledger.Header("assembly", "草稿用料", draft.id(), actor),
             Ledger.Content.units(child.title(), "固定版本 #" + id + " · V" + child.qty(), c.units(1, 1000000))
         );
-        db.update(sql("manufacturing/attach-assembly"), line.id(), id);
+        catalog.attach(line.id(), id);
         // 在同一事务内试展开；循环引用或超量会连同刚写入的版本关系一起回滚。
-        new BillOfMaterials(db).parts(draft.id());
+        new BillOfMaterials(catalog.parts()).parts(draft.id());
         return line;
     }
 
@@ -93,16 +97,16 @@ class Materials implements ActionModule {
         Row part = ledger.lock(c.id(), "component", "已启用");
         var order = new Command("purchase", null, c.requiredTitle(), part.title(), c.qty(), c.amount());
         Row purchase = approvals.submit(order, actor);
-        db.update(sql("manufacturing/bind-purchase"), purchase.id(), part.id());
+        catalog.bindPurchase(purchase.id(), part.id());
         return purchase;
     }
 
     Row arrive(Row purchase, String actor) {
         AccessPolicy.requireOwner(purchase, actor);
-        var codes = db.queryForList(sql("manufacturing/find-purchased-material"), String.class, purchase.id());
-        if (!codes.isEmpty()) ledger.insert(
+        String code = catalog.materialCode(purchase.id());
+        if (code != null) ledger.insert(
             new Ledger.Header("raw", "待收料", purchase.id(), actor),
-            Ledger.Content.units(codes.getFirst(), "采购到货 #" + purchase.id(), purchase.qty())
+            Ledger.Content.units(code, "采购到货 #" + purchase.id(), purchase.qty())
         );
         return ledger.move(purchase, "已到货");
     }
@@ -128,9 +132,9 @@ class Materials implements ActionModule {
     /** 手工与自动排产都要预留整套原料。任一编码不足，外层事务回滚工单、日历和其他预留。 */
     Row reserve(Row work, Long revision, Long reject, boolean rework, String actor) {
         if (revision == null) return work;
-        var parts = new BillOfMaterials(db).parts(revision);
+        var parts = new BillOfMaterials(catalog.parts()).parts(revision);
         if (parts.isEmpty()) return work;
-        db.update(sql("manufacturing/bind-recipe"), work.id(), revision, reject);
+        catalog.bindRecipe(work.id(), revision, reject);
         // 返工复用隔离品，只保留原版本以备后续补产，不重复预留或领用新料。
         if (rework) return work;
         ledger.serialize("materials");
@@ -155,7 +159,7 @@ class Materials implements ActionModule {
         boolean rework = c.action().equals("rework");
         Row reject = ledger.lock(c.id(), "reject", rework ? "隔离中" : "已报废");
         Row original = ledger.find(ledger.find(reject.parentId()).parentId());
-        var versions = db.queryForList(sql("manufacturing/find-work-version"), Long.class, original.id());
+        Long revision = catalog.revision(original.id());
         String mode = rework ? "返工" : "补产";
         ledger.move(reject, "已转" + mode);
         Row work = workOrders.create(
@@ -166,6 +170,6 @@ class Materials implements ActionModule {
             original.parentId(),
             actor
         );
-        return reserve(work, versions.isEmpty() ? null : versions.getFirst(), reject.id(), rework, actor);
+        return reserve(work, revision, reject.id(), rework, actor);
     }
 }

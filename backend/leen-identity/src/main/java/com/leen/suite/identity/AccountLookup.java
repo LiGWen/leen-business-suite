@@ -1,12 +1,9 @@
 package com.leen.suite.identity;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
 import com.leen.suite.kernel.AccessPolicy;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,11 +12,11 @@ import org.springframework.stereotype.Service;
 @Service
 class AccountLookup implements UserDetailsService {
 
-    private final JdbcTemplate db;
+    private final DirectoryRepository directory;
     private final Map<String, String> builtIns = new HashMap<>();
 
-    AccountLookup(JdbcTemplate db, Environment environment, PasswordEncoder encoder) {
-        this.db = db;
+    AccountLookup(DirectoryRepository directory, Environment environment, PasswordEncoder encoder) {
+        this.directory = directory;
         String shared = environment.getProperty("LEEN_DEMO_PASSWORD");
         for (String role : AccessPolicy.ROLES) {
             String key = "LEEN_PASSWORD_" + role.toUpperCase(Locale.ROOT);
@@ -50,32 +47,13 @@ class AccountLookup implements UserDetailsService {
             true,
             0
         );
-        return db
-            .query(
-                sql("identity/find-account"),
-                (rs, i) ->
-                    new StaffIdentity(
-                        rs.getString("username"),
-                        rs.getString("password_hash"),
-                        rs.getString("role_key"),
-                        rs.getString("name"),
-                        rs.getBoolean("enabled"),
-                        rs.getLong("revision")
-                    ),
-                username
-            )
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> new UsernameNotFoundException("账号或密码错误"));
+        var identity = directory.identity(username);
+        if (identity == null) throw new UsernameNotFoundException("账号或密码错误");
+        return identity;
     }
 
     /** 即使停用后又重新启用，旧会话的版本仍然不匹配。 */
     boolean isCurrent(StaffIdentity staff) {
-        return (
-            staff.revision() == 0 ||
-            Boolean.TRUE.equals(
-                db.queryForObject(sql("identity/check-revision"), Boolean.class, staff.getUsername(), staff.revision())
-            )
-        );
+        return staff.revision() == 0 || directory.current(staff);
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.fulfillment.FulfillmentMapper">
+  <select id="signedUnits" resultType="long">
+    SELECT COALESCE(SUM(f.qty), 0) FROM mes_work_order w
+    JOIN document b ON b.parent_id = w.document_id AND b.kind = 'batch'
+    JOIN document l ON l.parent_id = b.id AND l.kind = 'lot'
+    JOIN document s ON s.parent_id = l.id AND s.kind = 'shipment'
+    JOIN document f ON f.parent_id = s.id AND f.kind = 'freight' AND f.status = '已签收'
+    WHERE w.order_id = #{orderId}
+  </select>
+</mapper>

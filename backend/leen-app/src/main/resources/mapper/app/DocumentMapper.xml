@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.app.persistence.DocumentMapper">
+  <!-- 锁定真实行，不对外连接视图加锁。拿到锁后重新读取完整快照。 -->
+  <select id="lockDocument" resultType="long">
+    SELECT id FROM document WHERE id = #{id} FOR UPDATE
+  </select>
+  <select id="lockDefinition" resultType="string">
+    SELECT scope_name FROM definition_lock WHERE scope_name = #{scope} FOR UPDATE
+  </select>
+  <sql id="snapshotColumns">
+    SELECT id, kind, title, detail, qty, amount, status, parent_id, owner, created_at FROM document_read
+  </sql>
+  <select id="snapshot" resultType="com.leen.suite.kernel.Row">
+    <include refid="snapshotColumns"/> WHERE id = #{id}
+  </select>
+  <select id="children" resultType="com.leen.suite.kernel.Row">
+    <include refid="snapshotColumns"/> WHERE parent_id = #{parentId} AND kind = #{kind} ORDER BY id
+  </select>
+  <select id="lookup" resultType="com.leen.suite.kernel.Row">
+    <include refid="snapshotColumns"/>
+    WHERE kind = #{kind} AND title = #{title} AND status = #{status} ORDER BY id DESC
+  </select>
+  <select id="childUnits" resultType="int">
+    SELECT COALESCE(SUM(qty), 0) FROM document_read WHERE parent_id = #{parentId} AND kind = #{kind}
+  </select>
+</mapper>

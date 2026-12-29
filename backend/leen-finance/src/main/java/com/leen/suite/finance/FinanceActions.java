@@ -1,19 +1,16 @@
 package com.leen.suite.finance;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
 import com.leen.suite.kernel.AccessPolicy;
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import java.math.BigDecimal;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** 登记收付款和工单加工费。订单的履约状态由履约域维护，结算不直接修改订单。 */
 @Component
-record FinanceActions(Ledger ledger, JdbcTemplate db) implements ActionModule {
+record FinanceActions(Ledger ledger, FinanceMapper finance) implements ActionModule {
     @Override
     public void register(Registration actions) {
         actions.bind("processing", this::processing);
@@ -40,7 +37,7 @@ record FinanceActions(Ledger ledger, JdbcTemplate db) implements ActionModule {
         String type = incoming ? "receipt" : "payment";
         Row parent = incoming ? ledger.lock(c.id(), "order", "已结单") : ledger.lock(c.id(), "purchase", "已到货");
         if (!incoming) AccessPolicy.requireOwner(parent, actor);
-        BigDecimal paid = db.queryForObject(sql("finance/sum-payments"), BigDecimal.class, parent.id(), type);
+        BigDecimal paid = finance.payments(parent.id(), type);
         BigDecimal due = parent.amount().subtract(paid);
         if (c.money().compareTo(due) > 0) throw Command.invalid("本次金额超过未结余额 " + due.toPlainString() + " 元");
         return ledger.insert(

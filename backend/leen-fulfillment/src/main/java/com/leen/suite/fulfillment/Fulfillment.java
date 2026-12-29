@@ -1,12 +1,9 @@
 package com.leen.suite.fulfillment;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** 运输和结单。结单按原订单汇总签收数，覆盖分批发货、返工和补产产生的所有工单。 */
@@ -23,11 +20,11 @@ class Fulfillment implements ActionModule {
     }
 
     private final Ledger ledger;
-    private final JdbcTemplate db;
+    private final FulfillmentMapper shipments;
 
-    Fulfillment(Ledger ledger, JdbcTemplate db) {
+    Fulfillment(Ledger ledger, FulfillmentMapper shipments) {
         this.ledger = ledger;
-        this.db = db;
+        this.shipments = shipments;
     }
 
     Row dispatch(Command c, String actor) {
@@ -41,7 +38,7 @@ class Fulfillment implements ActionModule {
 
     Row close(Command c) {
         Row order = ledger.lock(c.id(), "order", "已排产");
-        long signed = db.queryForObject(sql("fulfillment/sum-signed-units"), Long.class, order.id());
+        long signed = shipments.signedUnits(order.id());
         if (signed != order.qty()) throw Command.invalid(
             "本单已签收 " + signed + " / " + order.qty() + " 件，未齐套不能结单"
         );

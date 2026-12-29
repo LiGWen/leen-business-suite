@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.reporting.DashboardMapper">
+  <select id="documents" resultType="com.leen.suite.kernel.Row">
+    SELECT id, kind, title, detail, qty, amount, status, parent_id, owner, created_at FROM document_read
+    <if test="!supervisor">
+      WHERE (kind NOT IN ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact','processing')
+             AND (kind != 'article' OR status = '已发布'))
+         OR (owner = #{actor} AND kind IN ('expense','ticket'))
+      <if test="role == 'sales'">
+         OR (owner = #{actor} AND kind IN ('lead','contact')) OR kind = 'ticket'
+      </if>
+      <if test="role == 'office'">
+         OR (owner = #{actor} AND kind IN ('employee','transfer','purchase','payment'))
+         OR (kind = 'payment' AND parent_id IN (SELECT id FROM document WHERE kind = 'purchase' AND owner = #{actor}))
+      </if>
+    </if>
+    ORDER BY id DESC
+  </select>
+  <select id="events" resultType="com.leen.suite.reporting.Event">
+    SELECT actor, action, record_id, happened_at FROM event_log
+    <if test="!supervisor">WHERE actor = #{actor}</if>
+    ORDER BY id DESC LIMIT 100
+  </select>
+</mapper>

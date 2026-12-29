@@ -19,7 +19,7 @@ class DirectoryController {
     record Result(boolean ok) {}
 
     @GetMapping("/directory")
-    DirectoryService.Directory directory() {
+    DirectoryView directory() {
         return directory.read();
     }
 

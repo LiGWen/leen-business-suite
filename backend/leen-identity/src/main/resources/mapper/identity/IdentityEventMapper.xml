@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.identity.IdentityEventMapper">
+  <select id="latest" resultType="com.leen.suite.identity.IdentityAudit$Event">
+    SELECT username, event_type, happened_at FROM identity_event ORDER BY id DESC LIMIT 100
+  </select>
+</mapper>

@@ -22,7 +22,7 @@ class SchemaCommentsTest {
         try (var keepAlive = source.getConnection()) {
             Flyway.configure().dataSource(source).target("7").load().migrate();
             var flyway = Flyway.configure().dataSource(source).load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
             assertThat(flyway.migrate().migrationsExecuted).isZero();
             check(source);
         }

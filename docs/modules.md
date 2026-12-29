@@ -24,7 +24,7 @@
 
 ## 4. 改功能应该去哪？
 
-- [leen-kernel](../backend/leen-kernel) 维护 `Command`、`Row`、`Ledger`、`ActionModule` 和统一岗位策略。它不依赖具体业务实现。数据库适配器 [JdbcLedger](../backend/leen-app/src/main/java/com/leen/suite/app/JdbcLedger.java) 位于启动工程。
+- [leen-kernel](../backend/leen-kernel) 维护 `Command`、`Row`、`Ledger`、`ActionModule` 和统一岗位策略。它不依赖具体业务实现。数据库适配器 [MybatisLedger](../backend/leen-app/src/main/java/com/leen/suite/app/persistence/MybatisLedger.java) 位于启动工程。
 - [leen-identity](../backend/leen-identity) 管账号、部门、会话；[leen-crm](../backend/leen-crm) 管商机、跟进和转单；[leen-operations](../backend/leen-operations) 管人事、费用、采购申请与审批。
 - [leen-manufacturing](../backend/leen-manufacturing) 包含产品版本、排程、原料、工单、检验、仓储和设备。采购到货与原料批生成在 `Materials.arrive`；采购申请则通过 [PurchaseRequest](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/PurchaseRequest.java) 交由运营域审核。[PurchaseConfiguration](../backend/leen-app/src/main/java/com/leen/suite/app/PurchaseConfiguration.java) 在启动时连接两端，制造域不引用 `Approvals`，关联写入失败时采购单一起回滚。
 - [leen-fulfillment](../backend/leen-fulfillment) 管运输与结单；[leen-finance](../backend/leen-finance) 管收付款、加工费、成本回放与余额。发货不是签收，结单也不是收款。
@@ -33,7 +33,7 @@
 
 ## 5. 练习：增加一个写动作时改哪些地方？
 
-以给商机增加「暂缓跟进」为练习，当前演示未提供这个动作。先约定哪些岗位能办、是否必须本人、允许从什么状态进入、如何恢复以及重复提交的结果。先写测试，再在 CRM 域注册动作和实现状态变化；在 `AccessPolicy` 配置授权，在 CRM 前端定义按钮和表单。无需改全局分发逻辑。若新增表或字段，在 `leen-app` 新建下一份 Flyway 脚本，不改已有 V1–V9。新增 SQL 使用模块内的 `src/main/resources/sql/域/语句名.sql`，请求入参、操作审计与变更归档见[第九课](foundation.md)。跟着[第八课](ledgers.md)看如何把客户、商机和跟进拆成独立表，并约束 CRM 模块内部的依赖方向。
+以给商机增加「暂缓跟进」为练习，当前演示未提供这个动作。先约定哪些岗位能办、是否必须本人、允许从什么状态进入、如何恢复以及重复提交的结果。先写测试，再在 CRM 域注册动作和实现状态变化；在 `AccessPolicy` 配置授权，在 CRM 前端定义按钮和表单。无需改全局分发逻辑。若新增表或字段，在 `leen-app` 新建下一份 Flyway 脚本，不改已有 V1–V10。单表操作优先使用 `BaseMapper`，跨表聚合和锁查询使用[模块内 Mapper XML](persistence.md)，请求入参、操作审计与变更归档见[第九课](foundation.md)。跟着[第八课](ledgers.md)看如何把客户、商机和跟进拆成独立表，并约束 CRM 模块内部的依赖方向。
 
 提交前运行 `npm --prefix web run build`、`mvn -B clean verify`，再按[运行手册](operations.md)做浏览器回归。
 

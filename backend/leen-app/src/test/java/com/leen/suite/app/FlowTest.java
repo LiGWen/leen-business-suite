@@ -1,6 +1,6 @@
 package com.leen.suite.app;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
+import static com.leen.suite.app.TestSql.sql;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -88,6 +88,48 @@ class FlowTest {
         AccessPolicy.ROLES.forEach(role -> writes.addAll(AccessPolicy.actions(role)));
         writes.removeAll(List.of("ask", "support"));
         assertThat(registry.names()).containsExactlyInAnyOrderElementsOf(writes);
+    }
+
+    @Test
+    void mapperWritesShareTheWorkflowTransaction(
+        @Autowired org.springframework.transaction.PlatformTransactionManager manager
+    ) {
+        var tx = new org.springframework.transaction.support.TransactionTemplate(manager);
+        tx.executeWithoutResult(status -> {
+            var quote = run("sales", "lead", null, 3);
+            assertThat(quote.id()).isPositive();
+            assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isOne();
+            assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isOne();
+            assertThat(query.read("admin").audit()).hasSize(1);
+            status.setRollbackOnly();
+        });
+        assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isZero();
+        assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isZero();
+        var state = query.read("admin");
+        assertThat(state.records()).isEmpty();
+        assertThat(state.audit()).isEmpty();
+    }
+
+    @Test
+    void allCustomMapperMethodsAreBound(@Autowired org.apache.ibatis.session.SqlSessionFactory factory) {
+        var config = factory.getConfiguration();
+        assertThat(config.getLocalCacheScope()).isEqualTo(org.apache.ibatis.session.LocalCacheScope.STATEMENT);
+        assertThat(config.isCacheEnabled()).isFalse();
+        var mappers = config.getMapperRegistry().getMappers();
+        assertThat(mappers).isNotEmpty();
+        for (Class<?> mapper : mappers) {
+            if (!mapper.getName().startsWith("com.leen.suite.")) continue;
+            if (com.baomidou.mybatisplus.core.mapper.BaseMapper.class.isAssignableFrom(mapper)) {
+                assertThat(config.hasStatement(mapper.getName() + ".insert"))
+                    .as(mapper.getName())
+                    .isTrue();
+            }
+            for (var method : mapper.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isAbstract(method.getModifiers())) continue;
+                var id = mapper.getName() + "." + method.getName();
+                assertThat(config.hasStatement(id)).as(id).isTrue();
+            }
+        }
     }
 
     @Test

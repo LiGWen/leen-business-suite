@@ -43,7 +43,14 @@ class ModuleBoundariesTest {
             .resideOutsideOfPackage("..crm.infrastructure..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("org.springframework.jdbc..", "java.sql..", "javax.sql..")
+            .resideInAnyPackage(
+                "org.springframework.jdbc..",
+                "java.sql..",
+                "javax.sql..",
+                "com.baomidou..",
+                "org.apache.ibatis..",
+                "org.mybatis.."
+            )
             .check(classes);
     }
 
@@ -52,6 +59,19 @@ class ModuleBoundariesTest {
         var classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.leen.suite");
+        com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework.jdbc..", "java.sql..", "javax.sql..")
+            .because("应用数据访问统一通过 Mapper；独立 JDBC 仅供测试夹具使用")
+            .check(classes);
+        com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
+            .that()
+            .resideInAnyPackage("..kernel..", "..domain..", "..controller..", "..application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.apache.ibatis..", "com.baomidou..", "org.mybatis..")
+            .check(classes);
         var architecture = layeredArchitecture()
             .consideringOnlyDependenciesInAnyPackage("com.leen.suite..")
             .layer("app")

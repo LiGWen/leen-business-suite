@@ -1,15 +1,14 @@
 package com.leen.suite.manufacturing;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
+import com.leen.suite.manufacturing.repository.MaterialRepository;
 import com.leen.suite.manufacturing.repository.WorkOrders;
+import com.leen.suite.manufacturing.repository.WorkOrders.Slot;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** 产品发布与产能排程。排产先锁订单，再锁产品定义和产线，最后由 Materials 预留库存。 */
@@ -28,19 +27,19 @@ class Planning implements ActionModule {
 
     private final WorkOrders workOrders;
     private final Ledger ledger;
-    private final JdbcTemplate db;
+    private final MaterialRepository catalog;
 
-    Planning(Ledger ledger, JdbcTemplate db, WorkOrders workOrders, Materials materials) {
+    Planning(Ledger ledger, MaterialRepository catalog, WorkOrders workOrders, Materials materials) {
         this.materials = materials;
         this.ledger = ledger;
-        this.db = db;
+        this.catalog = catalog;
         this.workOrders = workOrders;
     }
 
     Row product(Command c, String actor) {
         ledger.serialize("product");
         String name = c.requiredTitle();
-        int revision = db.queryForObject(sql("manufacturing/count-versions"), Integer.class, name) + 1;
+        int revision = catalog.versionCount(name) + 1;
         return ledger.insert(
             new Ledger.Header("product", "草稿", null, actor),
             Ledger.Content.units(name, "V" + revision + " · " + c.note(), revision)
@@ -60,8 +59,6 @@ class Planning implements ActionModule {
     }
 
     /** 产线按自然日独占。优先选最早完工的方案，日期相同时按产线编号固定选择顺序。 */
-    record Slot(long line, String name, LocalDate start, LocalDate end) {}
-
     Row schedule(Command c, String actor) {
         Row order = ledger.lock(c.id(), "order", "待排产");
         ledger.serialize("product");
@@ -82,14 +79,15 @@ class Planning implements ActionModule {
         if (products.isEmpty()) throw Command.invalid("请在产品版本中发布与订单产品同名的版本");
         Row product = products.getFirst();
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
-        Slot chosen = db
-            .query(sql("manufacturing/read-capacity"), (rs, i) -> {
-                LocalDate last = rs.getObject("last_day", LocalDate.class);
-                LocalDate start = last == null || last.isBefore(today) ? today : last.plusDays(1);
-                long days = Math.ceilDiv(order.qty(), rs.getInt("qty"));
-                return new Slot(rs.getLong("id"), rs.getString("title"), start, start.plusDays(days - 1));
-            })
+        Slot chosen = workOrders
+            .capacities()
             .stream()
+            .map(capacity -> {
+                LocalDate last = capacity.lastDay();
+                LocalDate start = last == null || last.isBefore(today) ? today : last.plusDays(1);
+                long days = Math.ceilDiv(order.qty(), capacity.qty());
+                return new Slot(capacity.id(), capacity.title(), start, start.plusDays(days - 1));
+            })
             .min(java.util.Comparator.comparing(Slot::end).thenComparingLong(Slot::line))
             .orElseThrow(() -> Command.invalid("请先配置产线及日产能"));
         if (chosen.end().isAfter(today.plusYears(10))) throw Command.invalid("排程超过十年，请核对产能与数量");
@@ -116,14 +114,7 @@ class Planning implements ActionModule {
             order.id(),
             actor
         );
-        db.update(
-            sql("manufacturing/reserve-line"),
-            work.id(),
-            chosen.line(),
-            product.id(),
-            chosen.start(),
-            chosen.end()
-        );
+        workOrders.reserveLine(work.id(), product.id(), chosen);
         return materials.reserve(work, product.id(), null, false, actor);
     }
 }

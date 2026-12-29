@@ -1,1 +1,0 @@
-select id,name from department order by id

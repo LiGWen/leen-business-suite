@@ -14,9 +14,9 @@
 在 [SuiteApi.action](../backend/leen-app/src/main/java/com/leen/suite/app/SuiteApi.java) 看 HTTP 入口，在 [Workflow.execute](../backend/leen-app/src/main/java/com/leen/suite/app/Workflow.java) 看事务边界。一次请求按以下顺序执行：
 
 1. [Command](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/Command.java) 负责请求字段的通用检查，[AccessPolicy](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/AccessPolicy.java) 判断当前岗位能否报工。普通销售没有 `report` 权限。
-2. [ActionRegistry](../backend/leen-app/src/main/java/com/leen/suite/app/ActionRegistry.java) 在启动时收集各域的动作。这里把 `report` 交给 [Production.report](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/Production.java)。[JdbcLedger.lock](../backend/leen-app/src/main/java/com/leen/suite/app/JdbcLedger.java) 用 `SELECT … FOR UPDATE` 锁定原工单，并检查单据类型和当前状态。
+2. [ActionRegistry](../backend/leen-app/src/main/java/com/leen/suite/app/ActionRegistry.java) 在启动时收集各域的动作。这里把 `report` 交给 [Production.report](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/Production.java)。[MybatisLedger.lock](../backend/leen-app/src/main/java/com/leen/suite/app/persistence/MybatisLedger.java) 用 `SELECT … FOR UPDATE` 锁定原工单，并检查单据类型和当前状态。
 3. `Production.split` 在拿到锁后重新计算可报数。先完成的一笔把工单改成「已完工」并创建 40 件待检批，另一个请求拿到锁时发现状态不再是「生产中」，返回冲突。若第一笔只报了 30 件，第二笔会按剩余 10 件重新校验。
-4. `JdbcLedger.audit` 保存真实经办账号、动作和结果单号，`Row.mask` 处理返回值。任一步抛出运行时异常，整笔事务回滚。行锁防超量，不会自动识别所有重复请求，网络超时后应先刷新核对。
+4. `MybatisLedger.audit` 保存真实经办账号、动作和结果单号，`Row.mask` 处理返回值。任一步抛出运行时异常，整笔事务回滚。行锁防超量，不会自动识别所有重复请求，网络超时后应先刷新核对。
 
 练习：分别报工 60、40，点检验批编号向上看来源。然后在 [FlowTest](../backend/leen-app/src/test/java/com/leen/suite/app/FlowTest.java) 搜索 `report`，对照正常、超量和并发场景。调试时不要连接业务库。
 

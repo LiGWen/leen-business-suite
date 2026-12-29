@@ -1,20 +1,27 @@
 package com.leen.suite.app;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
+import static com.leen.suite.app.TestSql.sql;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration;
+import com.leen.suite.app.persistence.MybatisLedger;
+import com.leen.suite.app.persistence.PersistenceConfiguration;
+import com.leen.suite.finance.FinanceQuery;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.PurchaseRequest;
+import com.leen.suite.manufacturing.repository.StockLedger;
 import com.leen.suite.reporting.*;
 import java.math.BigDecimal;
+import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class UpgradeTest {
@@ -71,7 +78,35 @@ class UpgradeTest {
         assertThat(db.queryForList(sql("test/movement-deltas"), Integer.class)).containsExactly(4, -3, 9, -2);
         assertThat(db.queryForObject(sql("test/issue-operator"), String.class)).isEqualTo("warehouse");
         assertThat(db.queryForObject(sql("test/receipt-operator"), String.class)).isNull();
-        assertThat(new com.leen.suite.manufacturing.repository.StockLedger(db).availableRaw("A")).isEqualTo(6L);
+        try (var context = repositories(source)) {
+            var stock = context.getBean(StockLedger.class);
+            assertThat(stock.availableRaw("A")).isEqualTo(6L);
+            assertThat(stock.recent("阀体", 0, 10)).anyMatch(
+                m -> m.sourceId() == 8 && m.at() == null && m.actor() == null
+            );
+        }
+    }
+
+    /** 用与正式应用相同的 Mapper 和 XML 读取迁移后的隔离库，旧数据仍由独立 JDBC 夹具准备。 */
+    private AnnotationConfigApplicationContext repositories(DataSource source) {
+        var context = new AnnotationConfigApplicationContext();
+        TestPropertySourceUtils.addPropertiesFilesToEnvironment(context, "classpath:application.properties");
+        context.registerBean(DataSource.class, () -> source);
+        context.register(
+            PersistenceConfiguration.class,
+            MybatisPlusAutoConfiguration.class,
+            MybatisLedger.class,
+            Workflow.class,
+            ActionRegistry.class,
+            DashboardQuery.class,
+            FinanceQuery.class
+        );
+        context.registerBean(PurchaseRequest.class, () -> (command, actor) -> {
+            throw new AssertionError("补产不能自动采购");
+        });
+        context.scan("com.leen.suite.manufacturing");
+        context.refresh();
+        return context;
     }
 
     @Test
@@ -87,9 +122,11 @@ class UpgradeTest {
             db.update(sql("test/v4-employee"));
             Flyway.configure().dataSource(source).load().migrate();
             assertThat(db.queryForObject(sql("test/account-count"), Integer.class)).isZero();
-            var query = new DashboardQuery(db);
-            assertThat(query.read("office").records()).extracting(Row::owner).containsExactly("office");
-            assertThat(query.read("sales").records()).isEmpty();
+            try (var context = repositories(source)) {
+                var query = context.getBean(DashboardQuery.class);
+                assertThat(query.read("office").records()).extracting(Row::owner).containsExactly("office");
+                assertThat(query.read("sales").records()).isEmpty();
+            }
         }
     }
 
@@ -107,11 +144,13 @@ class UpgradeTest {
             db.update(sql("test/v3-events"));
             for (int i = 0; i < 101; i++) db.update(sql("test/v3-sample"));
             Flyway.configure().dataSource(source).load().migrate();
-            var state = new DashboardQuery(db).read("manager");
-            assertThat(state.audit()).hasSize(100);
-            assertThat(state.finance().payable()).isEqualByComparingTo("80");
-            assertThat(state.finance().rawValue()).isEqualByComparingTo("48");
-            assertThat(state.finance().orders().getFirst().material()).isEqualByComparingTo("32");
+            try (var context = repositories(source)) {
+                var state = context.getBean(DashboardQuery.class).read("manager");
+                assertThat(state.audit()).hasSize(100);
+                assertThat(state.finance().payable()).isEqualByComparingTo("80");
+                assertThat(state.finance().rawValue()).isEqualByComparingTo("48");
+                assertThat(state.finance().orders().getFirst().material()).isEqualByComparingTo("32");
+            }
         }
     }
 
@@ -130,15 +169,7 @@ class UpgradeTest {
             db.update(sql("test/v1-event"));
             Flyway.configure().dataSource(source).load().migrate();
             // 只装配升级后补产所需的制造域。此用例不应触发新的采购申请。
-            try (var context = new AnnotationConfigApplicationContext()) {
-                context.registerBean(JdbcTemplate.class, () -> db);
-                context.registerBean(JdbcLedger.class);
-                context.registerBean(PurchaseRequest.class, () -> (command, actor) -> {
-                    throw new AssertionError("补产不能自动采购");
-                });
-                context.scan("com.leen.suite.manufacturing");
-                context.register(Workflow.class, ActionRegistry.class, DashboardQuery.class);
-                context.refresh();
+            try (var context = repositories(source)) {
                 var flow = context.getBean(Workflow.class);
                 var ledger = context.getBean(Ledger.class);
                 var query = context.getBean(DashboardQuery.class);

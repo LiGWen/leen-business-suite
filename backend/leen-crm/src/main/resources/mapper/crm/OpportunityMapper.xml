@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.crm.infrastructure.OpportunityMapper">
+  <insert id="convert">
+    INSERT INTO sales_order(document_id, opportunity_id, customer_id, contract_name, product_name, units, contract_amount)
+    SELECT #{orderId}, p.document_id, p.customer_id, c.customer_name, p.product_name, p.units, p.quoted_amount
+    FROM crm_opportunity p JOIN crm_customer c ON c.id = p.customer_id WHERE p.document_id = #{opportunityId}
+  </insert>
+</mapper>

@@ -1,13 +1,11 @@
 package com.leen.suite.finance;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
 import static java.math.BigDecimal.ZERO;
 
 import com.leen.suite.kernel.Row;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 一次财务查询的计算过程：索引原单、顺序回放业务事件、汇总到订单。 */
 final class CostBooks {
@@ -31,15 +29,8 @@ final class CostBooks {
         }
     }
 
-    /** 收发动作在物料锁内写审计。必须按完整事件顺序计价，不能按工单号或最近 100 条日志推算。 */
-    void replay(JdbcTemplate db) {
-        db.query(sql("finance/list-material-events"), result -> {
-            Row source = documents.get(result.getLong("record_id"));
-            post(result.getString("action"), source);
-        });
-    }
-
-    private void post(String action, Row source) {
+    void post(String action, long recordId) {
+        Row source = documents.get(recordId);
         switch (action) {
             case "arrive" -> {
                 // 普通采购没有仓储收料步骤；只有绑定物料的采购才先进入在途物资。

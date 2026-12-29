@@ -5,7 +5,6 @@ import static java.math.BigDecimal.ZERO;
 import com.leen.suite.kernel.Row;
 import java.math.BigDecimal;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 管理核算快照。金额单位为元，按业务事件生成，并非可直接过账的法定凭证。 */
 public record Finance(
@@ -37,13 +36,6 @@ public record Finance(
         Account combine(Account other) {
             return new Account(name, debit.add(other.debit), credit.add(other.credit));
         }
-    }
-
-    /** 每次读取都创建独立账簿，不能跨事务复用可变库存和累计金额。 */
-    public static Finance read(JdbcTemplate db, List<Row> rows) {
-        var books = new CostBooks(rows);
-        books.replay(db);
-        return books.snapshot();
     }
 
     /** 借方发生额减贷方发生额为净借方余额；应付是负债，按相反方向展示。 */

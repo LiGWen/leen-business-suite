@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.finance.FinanceMapper">
+  <select id="payments" resultType="java.math.BigDecimal">
+    SELECT COALESCE(SUM(amount), 0) FROM document WHERE parent_id = #{parentId} AND kind = #{kind}
+  </select>
+  <select id="replay" resultType="com.leen.suite.finance.FinanceMapper$PostingEvent" fetchSize="256">
+    SELECT action, record_id FROM event_log
+    WHERE action IN ('arrive','receiveRaw','issue','processing','closeOrder','collect','pay')
+    ORDER BY id
+  </select>
+</mapper>

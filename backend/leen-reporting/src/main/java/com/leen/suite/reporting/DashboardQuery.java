@@ -1,15 +1,9 @@
 package com.leen.suite.reporting;
 
-import static com.leen.suite.kernel.SqlFiles.sql;
-
-import com.leen.suite.finance.Finance;
+import com.leen.suite.finance.FinanceQuery;
 import com.leen.suite.kernel.AccessPolicy;
-import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.MaterialRequirements;
 import com.leen.suite.manufacturing.repository.StockLedger;
-import java.time.OffsetDateTime;
-import java.util.*;
-import org.springframework.jdbc.core.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,39 +12,39 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DashboardQuery {
 
-    private final JdbcTemplate db;
+    private final DashboardMapper dashboard;
+    private final MaterialRequirements requirements;
+    private final StockLedger stock;
+    private final FinanceQuery finance;
 
-    public DashboardQuery(JdbcTemplate db) {
-        this.db = db;
+    DashboardQuery(
+        DashboardMapper dashboard,
+        MaterialRequirements requirements,
+        StockLedger stock,
+        FinanceQuery finance
+    ) {
+        this.dashboard = dashboard;
+        this.requirements = requirements;
+        this.stock = stock;
+        this.finance = finance;
     }
-
-    private static final RowMapper<Row> MAPPER = DataClassRowMapper.newInstance(Row.class);
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Dashboard read(String actor) {
         String role = AccessPolicy.roleOf(actor);
-        boolean supervisor = AccessPolicy.isSupervisor(role);
-        // 个人可看自己的申请与工单。调岗后，采购、人事、客户跟进等敏感记录还必须满足当前岗位。
-        var rows = db
-            .query(sql("reporting/visible-documents"), MAPPER, supervisor, actor, role, role, role, role, actor)
+        var visibility = new DashboardMapper.Visibility(actor, role, AccessPolicy.isSupervisor(role));
+        var rows = dashboard
+            .documents(visibility)
             .stream()
             .map(r -> r.mask(role))
             .toList();
-        List<Event> events = db.query(
-            sql("reporting/visible-events"),
-            (rs, i) ->
-                new Event(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getObject(4, OffsetDateTime.class)),
-            actor,
-            supervisor
-        );
-        var materials = MaterialRequirements.balances(db, rows);
-        Finance finance = supervisor ? Finance.read(db, rows) : null;
+        var materials = requirements.balances(rows);
         return new Dashboard(
             rows,
-            DashboardMetrics.calculate(rows, materials, StockLedger.finishedOnHand(db)),
-            events,
+            DashboardMetrics.calculate(rows, materials, stock.finishedOnHand()),
+            dashboard.events(visibility),
             materials,
-            finance
+            visibility.supervisor() ? finance.read(rows) : null
         );
     }
 }
