@@ -2,9 +2,11 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.5.0** 用 21 个模块、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 60 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.6.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 60 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
-**新版入口：[第六课：组织与权限](docs/directory.md) · [源码阅读指南](docs/code-tour.md)**。两名销售能否互相修改商机？调岗后，原来的浏览器还能继续操作吗？跟着课程演练，再从界面追到后端校验和数据库。
+**开发入口：[模块开发指南](docs/modules.md) · [后端 10 个 Maven 模块](backend/) · [前端 8 个业务域](web/src/features/)**。打开根 `pom.xml` 即可导入全部工程。各业务域按职责拆分，仍然部署一个应用。
+
+**实操入口：[第六课：组织与权限](docs/directory.md) · [源码阅读指南](docs/code-tour.md)**。两名销售能否互相修改商机？调岗后，原来的浏览器还能继续操作吗？跟着课程演练，再从界面追到后端校验和数据库。
 
 [第五课：多级用料、订单成本和财务核对](docs/finance.md) · [第四课：物料需求计划（MRP）与返工实操](docs/materials.md) · [分支与版本维护](docs/branches.md)
 
@@ -18,7 +20,7 @@
 
 需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
 
-Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1–v0.4 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
+Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1–v0.5 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
 
 macOS / Linux，在 Bash 中执行：
 
@@ -26,7 +28,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar target/leen-suite-0.5.0.jar
+java -jar backend/leen-app/target/leen-suite-0.6.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
@@ -107,13 +109,9 @@ java -jar target/leen-suite-0.5.0.jar
 
 首次看代码建议按[源码阅读指南](docs/code-tour.md)走一遍「报工 100 件」：从 Vue 按钮到 Java 事务、数据库行锁和自动化测试。
 
-- **组织与权限**：[identity](src/main/java/com/ligwen/suite/identity) 处理身份、部门和会话更新；[AccessPolicy](src/main/java/com/ligwen/suite/AccessPolicy.java) 按岗位授予动作，按个人账号核对经办权。
-
-- **多级清单与订单成本**：[BillOfMaterials](src/main/java/com/ligwen/suite/BillOfMaterials.java) 按固定版本展开并合并原料；[CostBooks](src/main/java/com/ligwen/suite/CostBooks.java) 按收发顺序计算移动加权成本和业务分录；[Finance](src/main/java/com/ligwen/suite/Finance.java) 汇总科目余额；[FinancePanel](web/src/FinancePanel.vue) 展示金额和来源。
-
-- **Java 21、Spring Boot 3.5、Spring Security**：[Workflow](src/main/java/com/ligwen/suite/Workflow.java) 在服务端校验岗位、单据状态和事务边界，[Ledger](src/main/java/com/ligwen/suite/Ledger.java) 用 JDBC 参数化查询、行锁和可见性过滤访问 H2 或 PostgreSQL。Flyway 增量建表。
-- **业务逻辑**：[Fulfillment](src/main/java/com/ligwen/suite/Fulfillment.java) 核算签收和收付款；[Materials](src/main/java/com/ligwen/suite/Materials.java) 处理单件用料、库存预留、补产和返工；[Planning](src/main/java/com/ligwen/suite/Planning.java) 计算产能、冻结版本和处理采样；[Approvals](src/main/java/com/ligwen/suite/Approvals.java) 根据金额选单审或双审。
-- **Vue 3、TypeScript、Vite**：[domain.ts](web/src/domain.ts) 描述数据结构，[modules.ts](web/src/modules.ts) 配置菜单和指标，[actions.ts](web/src/actions.ts) 配置表单和行内操作；[App.vue](web/src/App.vue) 负责导航和请求协调。生产构建由 Java 同源提供页面和接口。
-- **Spring AI 1.1**：[SuiteApi](src/main/java/com/ligwen/suite/SuiteApi.java) 区分经营问数与知识问答。默认无需密钥，本地规则和检索均不等于模型推理。接入前先阅读[数据外发说明](docs/operations.md)。
+- **Java 21、Spring Boot 3.5**：[leen-app](backend/leen-app) 负责装配、事务和 JDBC 单据存取。[leen-kernel](backend/leen-kernel) 定义授权、业务命令和存取接口。[leen-identity](backend/leen-identity) 管理 Spring Security 会话和个人账号。Flyway 支持 H2 和 PostgreSQL。
+- **业务处理**：[客户关系](backend/leen-crm) 管商机与成交，[制造](backend/leen-manufacturing) 管产品版本、原料、排程、生产、检验与仓储，[企业运营](backend/leen-operations) 管审批和人事，[履约](backend/leen-fulfillment) 管运输与结单，[财务](backend/leen-finance) 管收付款、移动加权成本与订单核算。
+- **报表与 Spring AI 1.1**：[leen-reporting](backend/leen-reporting) 先过滤可见记录再汇总。[leen-ai](backend/leen-ai) 分开处理经营问数和知识客服。默认无需密钥，本地规则和检索均不等于模型推理。接入前先阅读[数据外发说明](docs/operations.md)。
+- **Vue 3、TypeScript、Vite**：[app](web/src/app) 负责工作台装配，[features](web/src/features) 按业务域维护菜单、表单、按钮条件和专属面板，[shared](web/src/shared) 只放复用代码。生产构建由 Java 同源提供页面和接口。
 
 验证：`npm --prefix web ci`、`npm --prefix web run build`、`mvn -B clean verify`。另装 Chrome 和录制工具后执行 `node tools/record.mjs --smoke` 可用隔离内存库重走全部实操。详见[运行手册](docs/operations.md)。第三方框架与工具遵循其各自许可，本仓库不含商业模型、真实企业数据或其他 ERP 仓库的代码。

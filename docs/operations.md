@@ -2,7 +2,7 @@
 
 ## 运行结构
 
-单进程、单组织。浏览器访问 Vue 静态文件和同源 `/api`，Spring Security 通过会话识别账号。`SuiteApi` 接收请求，`Workflow` 按角色、单据类型和状态分派，`Ledger` 负责数据库读写。`document` 存单据及父单编号，`event_log` 记录操作者、动作、结果单号、备注和时间。状态变化、下游单据、审计共用一个事务；校验失败回滚。
+单进程、单组织。浏览器访问 Vue 静态文件和同源 `/api`，Spring Security 通过会话识别账号。`SuiteApi` 把写请求交给 `Workflow` 鉴权并开启事务，`ActionRegistry` 调用各模块注册的处理方法。`JdbcLedger` 实现共享单据接口，`DashboardQuery` 独立组装只读快照。`document` 存单据及父单编号，`event_log` 记录操作者、动作、结果单号、备注和时间。状态变化、下游单据、审计共用一个事务；校验失败回滚。
 
 以报工为例：`report` 先锁定生产中的工单行，再汇总已报数，检查本次数量，最后增加检验批。并发请求在同一工单上排队。部分发货同理。该机制防止超量，但对新建、部分发货等动作并未提供跨请求幂等键；网络超时后先核对单据再重试。
 
@@ -12,8 +12,8 @@
 
 先停机备份旧版 H2 `data/` 或 PostgreSQL 数据库。在测试副本上启动新版，Flyway 保留原 V1 表并应用 `V2__planning.sql`，新增定义锁、产线预留表和查询索引。升级不会自动生成历史签收、收付款或补产记录。核对旧订单、合格批、隔离品和发货数，再在副本上验证一次补产及签收。回退应同时恢复相同时间点的旧应用和数据库，不能只换 JAR。
 
-- `Planning` 维护产品版本和产线。`definition_lock` 为共享定义提供跨进程事务锁；排程先锁订单再锁产线定义，按当前预留选最早完工的产线。`reservation` 以工单为主键，记录产线、产品版本、开始和结束日期。不同产线的排程目前也会串行，适用于小规模演示。
-- `Materials` 负责新版补产与返工，`Fulfillment` 在同一订单下处理多批次签收。`collect` 由经理或管理员登记，`pay` 由原采购经办或管理员登记。原单行锁和 `BigDecimal` 余额检查防止超额，但凭据编号不是银行交易号或强幂等键。销售能查看合同金额，不可查看收款凭据；采购经办仅可查看本人采购关联的付款。
+- `Planning` 维护产品版本与排程，`Equipment` 维护产线和设备。`definition_lock` 为共享定义提供跨进程事务锁；排程先锁订单再锁产线定义，按当前预留选最早完工的产线。`reservation` 以工单为主键，记录产线、产品版本、开始和结束日期。不同产线的排程目前也会串行，适用于小规模演示。
+- `Materials` 负责新版补产与返工，`Fulfillment` 在同一订单下处理多批次签收。`FinanceActions` 中的 `collect` 由经理或管理员登记，`pay` 由原采购经办或管理员登记。原单行锁和 `BigDecimal` 余额检查防止超额，但凭据编号不是银行交易号或强幂等键。销售能查看合同金额，不可查看收款凭据；采购经办仅可查看本人采购关联的付款。
 - `Approvals` 在提交时读取生效规则并关联原规则编号。门槛只用于费用和采购，金额达到门槛时经理初审、管理员复核。规则变更不追溯已提交的申请。默认无双审门槛。
 - HR 调岗和销售跟进作为子记录保留。员工的初始岗位不覆盖，最新调岗以关联记录为准。已发布知识全员可查，未发布知识限管理岗位；客服工单仅提交者、销售和管理岗位可读。采样、运单、产品和产线描述是组织内共享信息，不应包含个人资料。
 
@@ -44,12 +44,16 @@
 - `POST /api/admin/users`：提交 `username`、`password`、`role`、`departmentId`。一个已有部门和一个非管理员岗位；账号创建后不可改名。
 - `PUT /api/admin/users/{username}`：提交 `role`、`departmentId`、`enabled`。每次保存增加账号版本，旧会话下次请求时失效；重新启用不会恢复旧会话。部门仅标记归属，不限制组织内共享数据。
 
+## v0.6 模块化升级
+
+从 v0.5 升级只改变工程和打包路径，V1–V5 脚本原样迁入 [leen-app](../backend/leen-app/src/main/resources/db/migration)，无新表。先停服务备份数据库，仍从仓库根启动，确认 data/ 指向原演示目录。部署时替换为下方新路径的可执行 JAR，不要把子模块的普通 JAR 单独部署。IDE 导入根 pom.xml，重新加载 Maven，主类为 com.ligwen.suite.Application。详见[模块开发指南](modules.md)。
+
 ## 开发与测试
 
 - 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
 
-- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD` 再 `mvn spring-boot:run`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `target/leen-suite-0.5.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.6.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.6.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
 - `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V5，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
@@ -60,7 +64,7 @@
 
 GET `/api/me` 取身份，GET `/api/state` 取可见记录、指标与审计。POST 使用同源请求、JSON 和 `X-Leen: 1`；保留会话 Cookie。不允许跨域携带凭据。不要为任意来源开启跨域访问。`/api/login` 接收 username、password，`/api/logout` 接收空对象。会话闲置 30 分钟过期。
 
-`POST /api/actions` 的动作与字段见 `web/src/actions.ts`；例如新建商机传 `{"action":"lead","title":"云杉精工","detail":"精密传动轴","qty":100,"amount":26000}`，成交传 `{"action":"win","id":1}`（使用实际返回的商机编号）。成功返回目标单据，400 表示参数问题，401 要求登录，403 表示权限不足或请求头缺失，409 表示状态冲突。写入后重新拉取 `/api/state`，获得关联单据和最新统计。
+`POST /api/actions` 的动作与字段见 `web/src/features/各业务域/feature.ts` 中的 `actions`，例如 [CRM](../web/src/features/crm/feature.ts)；例如新建商机传 `{"action":"lead","title":"云杉精工","detail":"精密传动轴","qty":100,"amount":26000}`，成交传 `{"action":"win","id":1}`（使用实际返回的商机编号）。成功返回目标单据，400 表示参数问题，401 要求登录，403 表示权限不足或请求头缺失，409 表示状态冲突。写入后重新拉取 `/api/state`，获得关联单据和最新统计。
 
 ### 扩展接口示例
 

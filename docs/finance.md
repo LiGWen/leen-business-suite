@@ -41,7 +41,7 @@
 
 ## 技术实现与边界
 
-- [BillOfMaterials.java](../src/main/java/com/ligwen/suite/BillOfMaterials.java) 按版本递归展开，复用已展开子件并合并编码。上限 8 层，拒绝同名循环、纯文本子件和超量；[Materials.java](../src/main/java/com/ligwen/suite/Materials.java) 用同一展开规则计算计划需求和工单预留。
-- [Finance.java](../src/main/java/com/ligwen/suite/Finance.java) 按完整审计事件顺序读取收料和领料。按编码维护剩余数量与金额，每次领料成本 = 剩余金额 × 领用量 ÷ 剩余数量，使用 `BigDecimal` 四舍五入到分，最后领完时取全部余值。不同工单费用按订单归集。历史事件不可随意删除。
-- [FinancePanel.vue](../web/src/FinancePanel.vue) 只负责展示和原单跳转。服务端仅向经理和管理员返回核算数据，财务关键词命中时由本地规则回答。详细接口见[运行手册](operations.md)。
+- [BillOfMaterials.java](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/BillOfMaterials.java) 按版本递归展开，复用已展开子件并合并编码。上限 8 层，拒绝同名循环、纯文本子件和超量；[Materials.java](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/Materials.java) 在工单预留时和 [MaterialRequirements](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/MaterialRequirements.java) 使用同一展开规则。
+- [CostBooks](../backend/leen-finance/src/main/java/com/ligwen/suite/finance/CostBooks.java) 按完整审计事件顺序读取收料和领料。按编码维护剩余数量与金额，每次领料成本 = 剩余金额 × 领用量 ÷ 剩余数量，使用 `BigDecimal` 四舍五入到分，最后领完时取全部余值。不同工单费用按订单归集。历史事件不可随意删除。
+- [FinancePanel.vue](../web/src/features/finance/FinancePanel.vue) 只负责展示和原单跳转。服务端仅向经理和管理员返回核算数据，财务关键词命中时由本地规则回答。详细接口见[运行手册](operations.md)。
 - 本版是人民币、按订单结转的管理核算示例。普通采购列为其他采购；结构化用料采购到货先计在途，仓库收料后转原料。未实现发票税额、分期收入、独立产成品计价、成本分摊、应计加工费支付、红冲、月结和法定报表。不能直接用作正式会计凭证或银行对账依据。
