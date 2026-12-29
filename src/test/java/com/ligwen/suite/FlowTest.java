@@ -222,6 +222,105 @@ class FlowTest {
         run("sales","reply",ticket.id(),0);
         assertThat(flow.dashboard("office").records()).extracting(Row::status).containsExactly("已答复");
     }
+    Row recipe(String code,int usage) {
+        Row product=command("factory","product",null,"传动轴","工艺",0,"0");
+        Row part=command("factory","component",product.id(),code,"轴承",usage,"0");
+        run("factory","publish",product.id(),0);
+        return part;
+    }
+    Row deliver(Row part,int qty) {
+        Row buy=run("office","buyMaterial",part.id(),qty);
+        run("manager","approve",buy.id(),0);
+        run("office","arrive",buy.id(),0);
+        return first("raw");
+    }
+    MaterialBalance stock(String code) {
+        return flow.dashboard("factory").materials().stream().filter(b->code.equals(b.code())).findFirst().orElseThrow();
+    }
+    @Test void kitMustBeReceivedReservedAndIssuedBeforeStarting() {
+        Row part=recipe("br-02",2);
+        Row order=run("sales","win",run("sales","lead",null,10).id(),0);
+        assertThat(stock("BR-02").shortage()).isEqualTo(20);
+        assertThat(api.ask(()->"office",new SuiteApi.Question("缺料吗")).answer()).contains("BR-02 缺 20 件");
+        assertThatThrownBy(()->run("factory","component",part.parentId(),1)).isInstanceOf(ResponseStatusException.class);
+        Row raw=deliver(part,20);
+        assertThat(stock("BR-02").available()).isZero();
+        assertThatThrownBy(()->run("factory","plan",order.id(),0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->run("office","receiveRaw",raw.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("warehouse","receiveRaw",raw.id(),0);
+        assertThatThrownBy(()->run("warehouse","receiveRaw",raw.id(),0)).isInstanceOf(ResponseStatusException.class);
+        Row work=run("factory","plan",order.id(),0);
+        assertThat(work.status()).isEqualTo("待领料");
+        assertThat(stock("BR-02")).isEqualTo(new MaterialBalance("BR-02",0,20,20,0,0));
+        assertThatThrownBy(()->run("factory","start",work.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("warehouse","issue",work.id(),0);
+        assertThatThrownBy(()->run("warehouse","issue",work.id(),0)).isInstanceOf(ResponseStatusException.class);
+        assertThat(stock("BR-02").onHand()).isZero();
+        assertThat(flow.dashboard("warehouse").metrics().get("stock")).isZero();
+        run("factory","start",work.id(),0);
+    }
+    @Test void incompleteKitsRollBackAllComponentsAndCalendar() {
+        Row draft=command("factory","product",null,"传动轴","工艺",0,"0");
+        Row a=command("factory","component",draft.id(),"A","钢材",2,"0");
+        assertThatThrownBy(()->command("factory","component",draft.id(),"a","重复",1,"0")).isInstanceOf(ResponseStatusException.class);
+        Row b=command("factory","component",draft.id(),"B","紧固件",3,"0");
+        run("factory","publish",draft.id(),0);
+        run("factory","line",null,10);
+        Row order=run("sales","win",run("sales","lead",null,10).id(),0);
+        run("warehouse","receiveRaw",deliver(a,20).id(),0);
+        assertThatThrownBy(()->run("factory","schedule",order.id(),0)).hasMessageContaining("缺 30");
+        assertThat(db.queryForObject("select count(*) from reservation",Integer.class)).isZero();
+        assertThat(flow.dashboard("admin").records()).noneMatch(r->r.kind().equals("work") || r.kind().equals("allocation"));
+        assertThat(stock("A").available()).isEqualTo(20);
+        run("warehouse","receiveRaw",deliver(b,30).id(),0);
+        Row work=run("factory","schedule",order.id(),0);
+        run("warehouse","issue",work.id(),0);
+        assertThat(stock("A").onHand()).isZero();
+        assertThat(stock("B").onHand()).isZero();
+    }
+    @Test void concurrentPlansCannotReserveTheSameRawUnits() throws Exception {
+        Row part=recipe("A",2);
+        run("warehouse","receiveRaw",deliver(part,20).id(),0);
+        Row a=run("sales","win",run("sales","lead",null,10).id(),0);
+        Row b=run("sales","win",run("sales","lead",null,10).id(),0);
+        var barrier=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var jobs=List.of(a,b).stream().<Callable<Boolean>>map(order->()->{
+                barrier.await(5,TimeUnit.SECONDS);
+                try { run("factory","plan",order.id(),0); return true; }
+                catch(ResponseStatusException e) { assertThat(e.getReason()).contains("缺 20"); return false; }
+            }).toList();
+            var results=pool.invokeAll(jobs);
+            assertThat(List.of(results.getFirst().get(),results.getLast().get())).containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(stock("A")).isEqualTo(new MaterialBalance("A",20,20,20,0,20));
+    }
+    @Test void reworkReusesPiecesButScrappingRequiresTheOriginalRecipeAgain() {
+        Row part=recipe("OLD",2);
+        run("warehouse","receiveRaw",deliver(part,20).id(),0);
+        Row order=run("sales","win",run("sales","lead",null,10).id(),0);
+        Row work=run("factory","plan",order.id(),0);
+        run("warehouse","issue",work.id(),0);
+        fulfill(run("factory","start",work.id(),0),10,9);
+        Row reject=first("reject");
+        Row repair=run("quality","rework",reject.id(),0);
+        assertThatThrownBy(()->run("quality","scrap",reject.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("factory","start",repair.id(),0);
+        Row batch=run("factory","report",repair.id(),1);
+        run("quality","inspect",batch.id(),0);
+        Row scrap=run("quality","scrap",first("reject").id(),0);
+        recipe("NEW",3);
+        assertThatThrownBy(()->run("factory","replace",scrap.id(),0)).hasMessageContaining("OLD 需 2");
+        assertThat(first("reject").status()).isEqualTo("已报废");
+        run("warehouse","receiveRaw",deliver(part,2).id(),0);
+        Row replacement=run("factory","replace",scrap.id(),0);
+        assertThat(stock("OLD").reserved()).isEqualTo(2);
+        run("warehouse","issue",replacement.id(),0);
+        fulfill(run("factory","start",replacement.id(),0),1,1);
+        run("sales","closeOrder",order.id(),0);
+        assertThat(flow.dashboard("admin").metrics()).containsEntry("produced",12L).containsEntry("signed",10L).containsEntry("rework",1L);
+    }
+
     @Test void sessionAndAuthorization() throws Exception {
         mvc.perform(get("/api/state")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/login")).andExpect(status().isForbidden());

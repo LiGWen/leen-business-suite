@@ -479,6 +479,41 @@ dialog p {
   border-top: 1px solid #e3ebef;
   overflow-wrap: anywhere;
 }
+.materials {
+  padding: 18px 22px;
+}
+.materials .row {
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.materials table {
+  font-variant-numeric: tabular-nums;
+}
+.materials td:nth-child(2) {
+  min-width: 95px;
+}
+.materials td:not(:first-child),
+.materials th:not(:first-child) {
+  text-align: right;
+}
+.materials .short {
+  color: #a44a12;
+  font-weight: 700;
+}
+.materials .ok {
+  color: #087e71;
+}
+.materials .scroll {
+  max-height: 300px;
+}
+.materials th {
+  position: sticky;
+  top: 0;
+}
+.materials p {
+  margin-top: 10px;
+  font-size: 13px;
+}
 .controls {
   display: flex;
   flex-wrap: wrap;

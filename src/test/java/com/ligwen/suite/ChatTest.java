@@ -50,6 +50,17 @@ class ChatTest {
         String messages=new ObjectMapper().readTree(request.get()).path("messages").toString();
         assertThat(messages).contains("核对签收单","怎么查询物流").doesNotContain("保密草稿","内部工单");
     }
+    @Test void materialCodesStayLocalWhenExplainingShortages() throws Exception {
+        Row draft=workflow.execute("factory",new Command("product",null,"保密部件","工艺",null,null));
+        workflow.execute("factory",new Command("component",draft.id(),"PART-009","微型轴承",2,null));
+        workflow.execute("factory",new Command("publish",draft.id(),null,null,null,null));
+        Row lead=workflow.execute("sales",new Command("lead",null,"测试订货方","保密部件",5,java.math.BigDecimal.TEN));
+        workflow.execute("sales",new Command("win",lead.id(),null,null,null,null));
+        var reply=api.ask(()->"manager",new SuiteApi.Question("缺料情况？"));
+        assertThat(reply.answer()).contains("PART-009 缺 10 件");
+        String messages=new ObjectMapper().readTree(request.get()).path("messages").toString();
+        assertThat(messages).contains("缺料 1 种").doesNotContain("PART-009","微型轴承","保密部件","测试订货方");
+    }
     @Test void chatReceivesMetricsButNotPersonnelFiles() throws Exception {
         workflow.execute("office",new Command("hire",null,"隐私测试员工","示例部门",null,null));
         var reply=api.ask(()->"admin",new SuiteApi.Question("库存情况"));

@@ -26,6 +26,7 @@ class Planning {
             if (old.qty()>=draft.qty()) throw Command.invalid("已有更新版本发布，请创建新版本");
             ledger.move(old,"已归档");
         }
+        for (Row part:ledger.children(draft.id(),"component")) ledger.move(part,"已启用");
         return ledger.move(draft,"已发布");
     }
 
@@ -39,10 +40,17 @@ class Planning {
 
     // A line is exclusively reserved for whole calendar days. Pick the earliest finish, then lowest id.
     record Slot(long line,String name,LocalDate start,LocalDate end) {}
-    Row schedule(Command c,String actor) {
+    Row schedule(Command c,String actor,Materials materials) {
         Row order=ledger.lock(c.id(),"order","待排产");
-        ledger.serialize("line");
+        ledger.serialize("product");
         var products=ledger.lookup("product",order.detail(),"已发布");
+        if (c.action().equals("plan")) {
+            ledger.move(order,"已排产");
+            Row work=ledger.insert("work",order.detail().substring(0,Math.min(120,order.detail().length())),
+                "订单 #"+order.id(),order.qty(),BigDecimal.ZERO,"待开工",order.id(),actor);
+            return materials.reserve(work,products.isEmpty()?null:products.getFirst().id(),null,false,actor);
+        }
+        ledger.serialize("line");
         if (products.isEmpty()) throw Command.invalid("请在产品版本中发布与订单产品同名的版本");
         Row product=products.getFirst();
         LocalDate today=LocalDate.now(ZoneId.of("Asia/Shanghai"));
@@ -63,7 +71,7 @@ class Planning {
         Row work=ledger.insert("work",product.title(),note,order.qty(),BigDecimal.ZERO,"待开工",order.id(),actor);
         db.update("insert into reservation(work_id,line_id,revision_id,start_day,end_day) values(?,?,?,?,?)",
             work.id(),chosen.line(),product.id(),chosen.start(),chosen.end());
-        return work;
+        return materials.reserve(work,product.id(),null,false,actor);
     }
 
     Row readDevice(Command c,String actor) {

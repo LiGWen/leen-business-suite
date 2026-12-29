@@ -37,15 +37,17 @@ record Command(String action,Long id,String title,String detail,Integer qty,BigD
 class Workflow {
     private static final Map<String,List<String>> ACCESS=Map.of(
         "sales",List.of("lead","win","lose","closeOrder","reply","follow"),
-        "factory",List.of("plan","start","report","repair","fix","replace","product","publish","line","schedule","device","sample"),
-        "warehouse",List.of("receive","ship","dispatch","sign"),"quality",List.of("inspect","scrap"),
-        "office",List.of("hire","leave","purchase","arrive","pay","transfer"),
+        "factory",List.of("plan","start","report","repair","fix","replace","product","publish","line","schedule","device","sample","component"),
+        "warehouse",List.of("receive","ship","dispatch","sign","receiveRaw","issue"),"quality",List.of("inspect","scrap","rework"),
+        "office",List.of("hire","leave","purchase","arrive","pay","transfer","buyMaterial"),
         "manager",List.of("approve","deny","firstPass","firstDeny","collect","article","release","archive"));
     private final Ledger ledger;
     private final Planning planning;
     private final Fulfillment fulfillment;
     private final Approvals approvals;
-    Workflow(Ledger ledger,Planning planning,Fulfillment fulfillment,Approvals approvals) {
+    private final Materials materials;
+    Workflow(Ledger ledger,Planning planning,Fulfillment fulfillment,Approvals approvals,Materials materials) {
+        this.materials=materials;
         this.ledger=ledger; this.planning=planning; this.fulfillment=fulfillment; this.approvals=approvals;
     }
 
@@ -74,11 +76,7 @@ class Workflow {
                 requireOwner(lead,actor);
                 yield ledger.move(lead,"已流失");
             }
-            case "plan" -> {
-                Row order=ledger.lock(c.id(),"order","待排产");
-                ledger.move(order,"已排产");
-                yield ledger.insert("work",order.detail().substring(0,Math.min(120,order.detail().length())),"订单 #"+order.id(),order.qty(),BigDecimal.ZERO,"待开工",order.id(),actor);
-            }
+            case "plan","schedule" -> planning.schedule(c,actor,materials);
             case "start" -> ledger.move(ledger.lock(c.id(),"work","待开工"),"生产中");
             case "report" -> split(c,"work","生产中","batch","待检","已完工",actor);
             case "inspect" -> {
@@ -101,9 +99,12 @@ class Workflow {
             case "product" -> planning.product(c,actor);
             case "publish" -> planning.publish(c);
             case "line","device" -> planning.resource(c,actor);
-            case "schedule" -> planning.schedule(c,actor);
+            case "component" -> materials.component(c,actor);
+            case "buyMaterial" -> materials.purchase(c,actor,approvals);
+            case "receiveRaw" -> materials.receive(c);
+            case "issue" -> materials.issue(c);
             case "sample" -> planning.readDevice(c,actor);
-            case "replace" -> fulfillment.replace(c,actor);
+            case "replace","rework" -> materials.recover(c,actor);
             case "dispatch" -> fulfillment.dispatch(c,actor);
             case "sign" -> ledger.resolve(ledger.lock(c.id(),"freight","运输中"),"已签收",c.note());
             case "closeOrder" -> fulfillment.close(c);
@@ -126,11 +127,7 @@ class Workflow {
             }
             case "apply","purchase" -> approvals.submit(c,actor);
             case "approve","deny","firstPass","firstDeny","finalPass","finalDeny" -> approvals.decide(c,actor);
-            case "arrive" -> {
-                Row purchase=ledger.lock(c.id(),"purchase","已通过");
-                requireOwner(purchase,actor);
-                yield ledger.move(purchase,"已到货");
-            }
+            case "arrive" -> materials.arrive(ledger.lock(c.id(),"purchase","已通过"),actor);
             case "article" -> ledger.insert("article",c.requiredTitle(),c.note(),0,BigDecimal.ZERO,"草稿",null,actor);
             case "release" -> ledger.move(ledger.lock(c.id(),"article","草稿"),"已发布");
             case "archive" -> ledger.move(ledger.lock(c.id(),"article","已发布"),"已归档");

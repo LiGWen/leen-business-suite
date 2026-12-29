@@ -31,6 +31,14 @@ export type Row = {
   createdAt: string
 }
 export type Snapshot = {
+  materials: {
+    code: string
+    demand: number
+    onHand: number
+    reserved: number
+    available: number
+    shortage: number
+  }[]
   records: Row[]
   metrics: Record<string, number>
   audit: { actor: string; action: string; recordId: number; at: string }[]
@@ -70,6 +78,9 @@ export const kinds: Record<string, string> = {
   payment: '付款单',
   article: '知识条目',
   ticket: '客服工单',
+  component: '用料明细',
+  raw: '原料批',
+  allocation: '领料明细',
 }
 export const groups: Record<string, string> = {
   crm: '销售与制造',
@@ -105,8 +116,8 @@ export const modules = [
     key: 'wms',
     label: '仓储管理',
     icon: Warehouse,
-    show: ['lot', 'shipment'],
-    hint: '确认合格批次入库，再按实际交付量分批发货。库存按已入库减已发货计算。',
+    show: ['lot', 'shipment', 'raw', 'work', 'allocation'],
+    hint: '原料到货后收料，按待领料工单整套发料。成品另行入库和发货，两类库存独立核算。',
   },
   {
     key: 'eam',
@@ -141,6 +152,13 @@ export const modules = [
     hint: '登记供应商和物料，交给经理审批。确认到货只更改采购单，不增加成品库存。',
   },
   {
+    key: 'mrp',
+    label: '物料需求',
+    icon: ClipboardList,
+    show: ['component', 'raw', 'allocation'],
+    hint: '点击编码筛选明细，从已启用用料发起采购，在供应采购确认到货，再到仓储管理收料和领料。',
+  },
+  {
     key: 'erp',
     label: '资源与结算',
     icon: Wallet,
@@ -165,9 +183,9 @@ export const modules = [
     key: 'plm',
     label: '产品版本',
     icon: Boxes,
-    show: ['product'],
+    show: ['product', 'component'],
     create: 'product',
-    hint: '同名产品逐次生成新版本，发布时归档旧版。排程按订单产品名称精确匹配。',
+    hint: '在草稿中逐条添加单件用料，发布后冻结清单。订单按产品名称精确匹配；纯文本版本不校验用料。',
   },
   {
     key: 'aps',
@@ -241,8 +259,13 @@ export const metrics: Record<string, string> = {
   review: '待复核',
   receipts: '收款笔数',
   payments: '付款笔数',
+  missingCodes: '缺料种数',
+  awaitingIssue: '待领料工单',
+  awaitingRaw: '待收原料批',
+  rework: '累计转返工',
 }
 export const cards: Record<string, string[]> = {
+  mrp: ['missingCodes', 'awaitingRaw', 'awaitingIssue'],
   erp: ['receipts', 'payments', 'closed'],
   oms: ['ordered', 'shortfall', 'signed'],
   tms: ['shipped', 'inTransit', 'signed'],
@@ -253,7 +276,7 @@ export const cards: Record<string, string[]> = {
   ai: ['articles', 'tickets'],
   crm: ['orders', 'ordered', 'shipped'],
   mes: ['ordered', 'produced', 'passed'],
-  qms: ['produced', 'passed', 'rejected'],
+  qms: ['passed', 'rejected', 'rework'],
   wms: ['passed', 'stock', 'shipped'],
   eam: ['openRepairs'],
   oa: ['pending'],
@@ -273,6 +296,48 @@ export type Action = {
   help?: string
 }
 export const actions: Record<string, Action> = {
+  component: {
+    name: '添加用料',
+    area: 'plm',
+    role: 'factory',
+    kind: 'product',
+    status: '草稿',
+    fields: { title: '物料编码（例如 AX-01）', detail: '物料名称及规格', qty: '每件成品用量（正整数）' },
+    help: '同一编码共用库存，请确保每个编码只代表一种规格。',
+  },
+  buyMaterial: {
+    name: '采购原料',
+    area: 'mrp',
+    role: 'office',
+    kind: 'component',
+    status: '已启用',
+    fields: { title: '供应商', qty: '采购数量（件）', amount: '总金额（元）' },
+    help: '请先核对在途采购，避免重复下单。采购审批通过后，到供应采购确认到货。',
+  },
+  receiveRaw: {
+    name: '原料收料',
+    area: 'wms',
+    role: 'warehouse',
+    kind: 'raw',
+    status: '待收料',
+    help: '整批收料后才计入可用量，不增加成品库存。',
+  },
+  issue: {
+    name: '工单领料',
+    area: 'wms',
+    role: 'warehouse',
+    kind: 'work',
+    status: '待领料',
+    help: '一次领用该工单的全部预留用料，完成后生产人员可开工。',
+  },
+  rework: {
+    name: '转返工',
+    area: 'qms',
+    role: 'quality',
+    kind: 'reject',
+    status: '隔离中',
+    help: '复用本批隔离品，不再领新料。转返工后不可报废原隔离单，须重新开工、报工、检验。',
+  },
   lead: {
     name: '新建商机',
     role: 'sales',

@@ -2,7 +2,9 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.2.0** 用 18 个模块、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、制造、检验、补产、出库到签收、收付款的全过程。配有 29 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.3.0** 用 19 个模块、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款的全过程。配有 41 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+
+**新版入口：[物料需求计划（MRP）与返工实操](docs/materials.md)**。可独立演练：10 台齿轮箱需要 20 个轴承，审批通过、到货、收料、预留和领用分别影响什么？
 
 [第一课：基础操作](docs/handbook.md) · [第二课：补产与扩展模块](docs/advanced.md) · [市场选型](docs/market.md) · [技术与部署](docs/operations.md) · [操作视频目录](docs/videos/) · [自动构建](https://github.com/LiGWen/leen-business-suite/actions/workflows/verify.yml)
 
@@ -14,7 +16,7 @@
 
 需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
 
-Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
+Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1 或 v0.2 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
 
 macOS / Linux，在 Bash 中执行：
 
@@ -22,7 +24,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar target/leen-suite-0.2.0.jar
+java -jar target/leen-suite-0.3.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；演示模式共用刚才设置的密码，只限本机。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
@@ -62,10 +64,24 @@ java -jar target/leen-suite-0.2.0.jar
 
 [扩展操作手册](docs/advanced.md) 包含每一步的前置条件、常见错误、验收题和实现原理。
 
+## 第四课：备料、领料与返工
+
+19. **物料需求计划 MRP** — 按单件用料计算订单需求，查看缺口、申请采购，并在排产时预留原料。
+
+本课可以单独使用新库。前 29 段为 v0.2 课程实录，以下 12 段为 v0.3 新录制，旧版菜单或文字可能与当前版本略有不同。
+
+1. `factory` [在产品草稿添加用料](docs/videos/plm-materials.mp4)：微型齿轮箱每台消耗 2 个 BR-02 轴承，发布后由 `sales` [接单 10 台](docs/videos/crm-materials.mp4)。
+2. `office` [查看缺口并申请采购](docs/videos/mrp-materials.mp4)，`manager` [询问缺料并审批](docs/videos/bi-materials.mp4)。系统预填 20 件，请先检查已有采购。
+3. `office` [确认到货](docs/videos/srm-materials.mp4)，`warehouse` [原料收料](docs/videos/wms-materials.mp4)。到货不代表入库。
+4. `factory` [自动排程并预留](docs/videos/aps-materials.mp4)，`warehouse` [工单领料](docs/videos/wms-issue.mp4)，`factory` [开工报工](docs/videos/mes-materials.mp4)。
+5. `quality` [检验后转返工](docs/videos/qms-rework.mp4)，`factory` [对原件返工](docs/videos/mes-rework.mp4)，`quality` [复检放行](docs/videos/qms-recheck.mp4)。本单报工 11 台次，合格 10 台，实际领料 20 件。
+
+![物料需求与缺口](docs/mrp-materials.png)
+
 ## 技术栈和源码入口
 
 - **Java 21、Spring Boot 3.5、Spring Security**：[Workflow](src/main/java/com/ligwen/suite/Workflow.java) 在服务端校验岗位、单据状态和事务边界，[Ledger](src/main/java/com/ligwen/suite/Ledger.java) 用 JDBC 参数化查询、行锁和可见性过滤访问 H2 或 PostgreSQL。Flyway 增量建表。
-- **业务逻辑**：[Fulfillment](src/main/java/com/ligwen/suite/Fulfillment.java) 核算签收、补产和收付款；[Planning](src/main/java/com/ligwen/suite/Planning.java) 计算产能、冻结版本和处理采样；[Approvals](src/main/java/com/ligwen/suite/Approvals.java) 根据金额选单审或双审。
+- **业务逻辑**：[Fulfillment](src/main/java/com/ligwen/suite/Fulfillment.java) 核算签收和收付款；[Materials](src/main/java/com/ligwen/suite/Materials.java) 处理单件用料、库存预留、补产和返工；[Planning](src/main/java/com/ligwen/suite/Planning.java) 计算产能、冻结版本和处理采样；[Approvals](src/main/java/com/ligwen/suite/Approvals.java) 根据金额选单审或双审。
 - **Vue 3、TypeScript、Vite**：[domain.ts](web/src/domain.ts) 描述菜单、字段、操作和岗位；[App.vue](web/src/App.vue) 展示表单、进度、余额和追溯。生产构建由 Java 同源提供页面和接口。
 - **Spring AI 1.1**：[SuiteApi](src/main/java/com/ligwen/suite/SuiteApi.java) 区分经营问数与知识问答。默认无需密钥，本地规则和检索均不等于模型推理。接入前先阅读[数据外发说明](docs/operations.md)。
 

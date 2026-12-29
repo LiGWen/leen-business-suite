@@ -11,15 +11,6 @@ class Fulfillment {
     private final JdbcTemplate db;
     Fulfillment(Ledger ledger, JdbcTemplate db) { this.ledger=ledger; this.db=db; }
 
-    Row replace(Command c,String actor) {
-        Row scrap=ledger.lock(c.id(),"reject","已报废");
-        Row batch=ledger.find(scrap.parentId());
-        Row original=ledger.find(batch.parentId());
-        ledger.move(scrap,"已转补产");
-        return ledger.insert("work",original.title(),"订单 #"+original.parentId()+" · 补产自隔离单 #"+scrap.id(),
-            scrap.qty(),BigDecimal.ZERO,"待开工",original.parentId(),actor);
-    }
-
     Row dispatch(Command c,String actor) {
         Row shipment=ledger.lock(c.id(),"shipment","已发货");
         ledger.move(shipment,"已派车");

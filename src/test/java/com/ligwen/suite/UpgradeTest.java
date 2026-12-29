@@ -27,7 +27,7 @@ class UpgradeTest {
             db.update("insert into event_log(actor,action,record_id,note) values('quality','scrap',4,'划痕')");
             Flyway.configure().dataSource(source).load().migrate();
             var ledger=new Ledger(db);
-            var flow=new Workflow(ledger,new Planning(ledger,db),new Fulfillment(ledger,db),new Approvals(ledger));
+            var flow=new Workflow(ledger,new Planning(ledger,db),new Fulfillment(ledger,db),new Approvals(ledger),new Materials(ledger,db));
             var before=flow.dashboard("admin");
             assertThat(before.metrics()).containsEntry("shortfall",2L).containsEntry("signed",0L);
             assertThat(before.audit()).extracting(Event::action).containsExactly("scrap");

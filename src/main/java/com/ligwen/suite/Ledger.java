@@ -18,7 +18,7 @@ record Row(long id, String kind, String title, String detail, int qty, BigDecima
     }
 }
 record Event(String actor, String action, long recordId, OffsetDateTime at) {}
-record Dashboard(List<Row> records, Map<String,Long> metrics, List<Event> audit) {}
+record Dashboard(List<Row> records, Map<String,Long> metrics, List<Event> audit,List<MaterialBalance> materials) {}
 
 @Repository
 class Ledger {
@@ -51,6 +51,9 @@ class Ledger {
     }
     Row child(Row parent,String kind,int qty,String status,String actor) {
         return insert(kind,parent.title(),parent.detail(),qty,BigDecimal.ZERO,status,parent.id(),actor);
+    }
+    List<Row> children(long id,String kind) {
+        return db.query("select * from document where parent_id=? and kind=? order by id",MAPPER,id,kind);
     }
     List<Row> lookup(String kind,String title,String status) {
         return db.query("select * from document where kind=? and title=? and status=? order by id desc",MAPPER,kind,title,status);
@@ -108,7 +111,12 @@ class Ledger {
         metrics.put("review",rows.stream().filter(r->r.status().equals("待复核")).count());
         metrics.put("receipts",count(rows,"receipt","已登记"));
         metrics.put("payments",count(rows,"payment","已登记"));
-        return new Dashboard(rows,metrics,events);
+        var materials=Materials.balances(rows);
+        metrics.put("missingCodes",materials.stream().filter(r->r.shortage()>0).count());
+        metrics.put("awaitingIssue",count(rows,"work","待领料"));
+        metrics.put("awaitingRaw",count(rows,"raw","待收料"));
+        metrics.put("rework",sum(rows,"reject","已转返工"));
+        return new Dashboard(rows,metrics,events,materials);
     }
     private static long count(List<Row> rows,String kind,String status) {
         return rows.stream().filter(r->kind.equals(r.kind()) && status.equals(r.status())).count();

@@ -33,15 +33,27 @@ const user = ref<User>(),
   error = ref(''),
   notice = ref(''),
   ready = ref(false)
-const initial = (): Snapshot => ({ records: [], metrics: {}, audit: [] })
+const initial = (): Snapshot => ({ records: [], metrics: {}, audit: [], materials: [] })
 const data = ref<Snapshot>(initial()),
   key = ref('crm'),
   search = ref(''),
   status = ref(''),
   answer = ref(''),
   page = ref(1)
+const onlyShort = ref(false)
+const balances = computed(() =>
+  key.value === 'mrp' && onlyShort.value
+    ? data.value.materials.filter((m) => m.shortage > 0)
+    : data.value.materials,
+)
 const area = computed(() => modules.find((m) => m.key === key.value)!)
-const rows = computed(() => data.value.records.filter((r) => area.value.show.includes(r.kind)))
+const rows = computed(() =>
+  data.value.records.filter((r) => {
+    if (key.value === 'wms' && r.kind === 'work') return r.status === '待领料'
+    if (key.value === 'mrp' && r.kind === 'component') return r.status === '已启用'
+    return area.value.show.includes(r.kind)
+  }),
+)
 const filtered = computed(() =>
   rows.value.filter(
     (r) =>
@@ -88,6 +100,7 @@ function due(row: Row) {
   return (Math.round(row.amount * 100) - paid) / 100
 }
 function quantity(r: Row) {
+  if (r.kind === 'component') return number(r.qty) + ' 件/成品'
   if (r.kind === 'product') return 'V' + r.qty
   if (r.kind === 'device') return '上限 ' + number(r.qty)
   if (r.kind === 'line') return number(r.qty) + ' 件/天'
@@ -154,7 +167,13 @@ async function load() {
   data.value = await api<Snapshot>('state')
   page.value = 1
 }
+function filterMaterial(code: string) {
+  search.value = code
+  status.value = ''
+  page.value = 1
+}
 function switchTo(k: string) {
+  onlyShort.value = false
   key.value = k
   search.value = ''
   status.value = ''
@@ -200,6 +219,10 @@ async function open(name: string, r?: Row) {
   active.value = name
   current.value = r
   form.value = {}
+  if (name === 'buyMaterial' && r) {
+    const shortage = data.value.materials.find((m) => m.code === r.title)?.shortage
+    if (shortage) form.value.qty = shortage
+  }
   error.value = ''
   notice.value = ''
   await nextTick()
@@ -288,7 +311,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
           </button></template
         >
       </nav>
-      <div class="foot">LEEN SUITE　/　0.2</div>
+      <div class="foot">LEEN SUITE　/　0.3</div>
     </aside>
     <main>
       <header>
@@ -337,6 +360,63 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
           <article v-if="key === 'hrm'">
             <span>在职员工</span><strong>{{ rows.filter((r) => r.status === '在职').length }}</strong>
           </article>
+        </section>
+        <section
+          v-if="['mrp', 'aps', 'wms', 'erp'].includes(key) && (key === 'mrp' || data.materials.length)"
+          class="panel materials"
+        >
+          <div class="row">
+            <h2>物料可用量 <small>按编码汇总 · 件</small></h2>
+            <button v-if="key !== 'mrp'" class="link" @click="switchTo('mrp')">
+              查看需求与采购 <ChevronRight />
+            </button>
+            <button
+              v-else-if="data.materials.length"
+              class="link"
+              :aria-pressed="onlyShort"
+              @click="onlyShort = !onlyShort"
+            >
+              {{ onlyShort ? '显示全部' : '只看缺料' }}
+            </button>
+          </div>
+          <div class="scroll" v-if="balances.length">
+            <table>
+              <thead>
+                <tr>
+                  <th>物料编码</th>
+                  <th>待排需求</th>
+                  <th>在库</th>
+                  <th>预留</th>
+                  <th>可用</th>
+                  <th>缺口</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in balances" :key="item.code">
+                  <td>
+                    <button
+                      v-if="key === 'mrp'"
+                      class="link"
+                      @click="filterMaterial(item.code)"
+                    >
+                      {{ item.code }}</button
+                    ><b v-else>{{ item.code }}</b>
+                  </td>
+                  <td>{{ number(item.demand) }}</td>
+                  <td>{{ number(item.onHand) }}</td>
+                  <td>{{ number(item.reserved) }}</td>
+                  <td>{{ number(item.available) }}</td>
+                  <td :class="item.shortage ? 'short' : 'ok'">
+                    {{ item.shortage ? number(item.shortage) : '无缺口' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-else>
+            {{ data.materials.length ? '当前清单没有缺料。' : '请先在产品版本草稿添加用料并发布。' }}
+          </p>
+          <p>仅统计有结构化清单的待排订单。可用 = 在库 − 已预留，未收料的采购不抵扣缺口。</p>
         </section>
         <section v-if="key === 'bi'" class="panel chart">
           <h2>订单履约 <small>累计件数</small></h2>
@@ -506,6 +586,16 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
           <span v-if="['collect', 'pay'].includes(active)"> · 未结 ¥ {{ number(due(current)) }}</span>
         </p>
         <p v-if="config.help">{{ config.help }}</p>
+        <template v-if="active === 'issue' || active === 'publish'">
+          <p
+            v-for="line in data.records.filter(
+              (r) => r.parentId === current?.id && ['allocation', 'component'].includes(r.kind),
+            )"
+            :key="line.id"
+          >
+            {{ line.title }} · {{ quantity(line) }}
+          </p>
+        </template>
         <p v-if="current && ['report', 'ship'].includes(active)">剩余可操作 {{ remaining(current) }} 件</p>
         <label v-for="(text, k) in config.fields" :key="k"
           >{{ text }}
@@ -515,7 +605,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
             :step="k === 'qty' ? 1 : 0.01"
             :min="k === 'amount' ? 0.01 : ['inspect', 'sample'].includes(active) ? 0 : 1"
             :max="
-              current
+              current && !['component', 'buyMaterial'].includes(active)
                 ? active === 'inspect'
                   ? current.qty
                   : ['collect', 'pay'].includes(active)
