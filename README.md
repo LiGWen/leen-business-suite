@@ -1,56 +1,72 @@
 # Leen 智造 · 企业业务套件
 
-一个以离散制造订单为主线的开源项目。用同一套数据体验销售接单、工单执行、质量检验、成品入库、分批发货、企业审批和经营分析。**10 个业务模块，一个 Spring Boot 应用，一个 Vue 工作台。**
+一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-[逐步实操与自测](docs/handbook.md) · [市场选型](docs/market.md) · [架构与部署](docs/operations.md) · [全部中文实录](docs/videos/) · [MIT](LICENSE)
+**v0.2.0** 用 18 个模块、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、制造、检验、补产、出库到签收、收付款的全过程。配有 29 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
-![经营分析与订单追溯](docs/bi.png)
+[第一课：基础操作](docs/handbook.md) · [第二课：补产与扩展模块](docs/advanced.md) · [市场选型](docs/market.md) · [技术与部署](docs/operations.md) · [操作视频目录](docs/videos/) · [自动构建](https://github.com/LiGWen/leen-business-suite/actions/workflows/verify.yml)
 
-当前版本 **0.1.0** 用于学习、演示与业务验证。提供数据库持久化、岗位鉴权、操作审计、事务和并发检查。采用固定岗位账号，面向单组织小数据量；尚未通过生产环境容量、安全、容灾或业务合规验收。请用虚构数据体验。
+![订单管理：100 件已经发货并签收](docs/oms.png)
+
+这是单组织、固定岗位、小数据量的教学与业务验证版。已有事务、岗位鉴权、操作审计和数据库迁移；未完成生产环境的容量、安全、容灾或业务合规验收。只使用虚构数据。ERP 是套件内的业务和收付款台账，不操作银行账户，也未连接外部 ERP。
 
 ## 本地启动
 
-需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。请先将 `JAVA_HOME` 指向 JDK 21。首次构建需要网络下载依赖。
+需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
 
-Windows PowerShell，在仓库根目录执行 `./demo.ps1 -Rebuild`。根据提示为本次演示输入至少 12 个字符的密码，输入时不回显。以后无需重新构建时运行 `./demo.ps1`。脚本使用本地 H2 文件数据库，数据保存在 `data/`，重启仍在。
+Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
 
-macOS / Linux，可在 Bash 下执行：
+macOS / Linux，在 Bash 中执行：
 
 ```bash
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar target/leen-suite-0.1.0.jar
+java -jar target/leen-suite-0.2.0.jar
 ```
 
-浏览器访问 [http://127.0.0.1:8080](http://127.0.0.1:8080)。输入 `admin` 和刚才的密码，审批他人的单据时可换 `manager`。演示模式下各岗位使用相同密码，仅限本机。需要 PostgreSQL 或独立岗位密码请看[部署说明](docs/operations.md)。
+打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；演示模式共用刚才设置的密码，只限本机。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
 
-## 产品操作与视频介绍
+## 第一课：接单到发货
 
-以下为使用虚构数据的浏览器实录，中文屏幕字幕，无配音。若 GitHub 未内嵌播放，点击视频文件的 **Download raw file** 下载 MP4。建议按顺序完成，表单提交前核对数量；切换账号后可以用顶部刷新获取其他岗位的进度。
+请按顺序使用全新演示库；步骤 6 和 8 都需要第 9 步审批。视频在 GitHub 上不能直接播放时，打开文件后点 **Download raw file**。
 
-1. **客户关系 CRM** · `sales` [看视频](docs/videos/crm.mp4) — 新建商机：云杉精工、精密传动轴、100 件、总额 26000 元，确认成交生成订单。
-2. **制造执行 MES** · `factory` [看视频](docs/videos/mes.mp4) — 对待排产订单依次点排产、开工、报工 100 件。工单完工后自动生成检验批。
-3. **质量管理 QMS** · `quality` [看视频](docs/videos/qms.mp4) — 提交检验，填合格数 98、原因「端面划痕」。核对隔离 2 件后按示例报废。
-4. **仓储管理 WMS** · `warehouse` [看视频](docs/videos/wms.mp4) — 合格批入库，先发 60 再发 38。成品库存应从 98 变成 38，最后为 0。
-5. **设备维护 EAM** · `factory` [看视频](docs/videos/eam.mp4) — 设备报修，写故障现象，再录入维修结果，检查待维修数。
-6. **办公协同 OA** · `sales` [看视频](docs/videos/oa.mp4) — 申请 320 元客户回访费用，等待他人审批。
-7. **人力资源 HRM** · `office` [看视频](docs/videos/hrm.mp4) — 登记虚构员工、岗位，再登记离职，档案保留。
-8. **供应采购 SRM** · `office` [采购申请](docs/videos/srm.mp4) — 新建采购单，采购 10 件轴承，总额 1200 元。审批后回到本页[确认到货](docs/videos/srm-arrival.mp4)。
-9. **企业业务平台 BIP** · `manager` [看视频](docs/videos/bip.mp4) — 审核他人费用和采购，填审批意见，回看操作日志。自审被禁止。
-10. **商业智能 BI** · `manager` [看视频](docs/videos/bi.mp4) — 核对累计履约，点击发货单编号追溯上游，点击经营问数询问「当前合格率是多少？」。
+1. **客户关系 CRM** · `sales` [商机跟进与成交](docs/videos/crm.mp4) — 新建「云杉精工 / 精密传动轴」，100 件、26000 元，记录跟进后确认成交。
+2. **制造执行 MES** · `factory` [生产执行](docs/videos/mes.mp4) — 对待排产订单点排产、开工、报工 100 件，生成检验批。
+3. **质量管理 QMS** · `quality` [检验与处置](docs/videos/qms.mp4) — 合格数 98，原因「端面划痕」，将隔离的 2 件报废。
+4. **仓储管理 WMS** · `warehouse` [入库与分批发货](docs/videos/wms.mp4) — 98 件入库，先发 60 再发 38，库存归零，但欠交 2 件。
+5. **设备维护 EAM** · `factory` [报修与修复](docs/videos/eam.mp4) — 登记车床故障，再填写维修结果，核对待维修数。
+6. **办公协同 OA** · `sales` [申请费用](docs/videos/oa.mp4) — 申请 320 元客户回访费用，等待他人审批。
+7. **人力资源 HRM** · `office` [人员变动](docs/videos/hrm.mp4) — 登记虚构员工，追加调岗记录，再登记离职并保留档案。
+8. **供应采购 SRM** · `office` [采购申请](docs/videos/srm.mp4) — 采购 10 件轴承，总额 1200 元。第 9 步后回到此页[确认到货](docs/videos/srm-arrival.mp4)。
+9. **企业业务平台 BIP** · `manager` [集中审批](docs/videos/bip.mp4) — 审核费用和采购，填写意见，回看操作日志。禁止自审。
+10. **商业智能 BI** · `manager` [核对履约](docs/videos/bi.mp4) — 点击发货单追溯，问「当前合格率是多少？」此时应为 98%。
 
-**验收题：库存归零，订单交齐了吗？** 没有。订单 100 件，合格且发货 98 件，报废 2 件。仓库已经没有可发成品，销售还要跟进 2 件缺口。当前版本没有自动补产或财务结算。
+## 第二课：补产、交付和结算
 
-## 技术栈与开发入口
+先回到生产执行，`factory` 从已报废的隔离单[发起补产并报工 2 件](docs/videos/mes-replace.mp4)，`quality` [重新检验](docs/videos/qms-replace.mp4)，`warehouse` [入库并补发](docs/videos/wms-replace.mp4)。这时累计报工 102 件，合格并发出 100 件，签收仍为 0。
 
-- Java 21 + Spring Boot 3.5：用 [Workflow](src/main/java/com/ligwen/suite/Workflow.java) 限制单据状态转换；[Ledger](src/main/java/com/ligwen/suite/Ledger.java) 使用 JDBC 参数化查询和父单行锁保护余量。Flyway 负责版本化建表。
-- Spring Security：基于会话识别 8 个岗位账号，管理员也不能自审。界面导航只是便捷入口，写权限由后端检查。`viewer` 是业务只读账号。
-- Vue 3 + TypeScript + Vite：[domain.ts](web/src/domain.ts) 定义模块、字段与岗位操作；[App.vue](web/src/App.vue) 负责数据加载、表单、列表、追溯与指标展示。构建产物随 Java 应用同源发布。
-- Spring AI：[SuiteApi](src/main/java/com/ligwen/suite/SuiteApi.java) 使用 ChatClient 接入兼容 OpenAI 的聊天接口。默认本地统计，不需要密钥，**本地规则不等同于模型推理**。接入方法及外发数据见[部署说明](docs/operations.md)。
+11. **运输管理 TMS** · `warehouse` [派车与签收](docs/videos/tms.mp4) — 为 60、38、2 件的三张发货单分别登记承运商、运单号和签收回执。
+12. **订单管理 OMS** · `sales` [确认结单](docs/videos/oms.mp4) — 核对同一订单的订购、已发、签收数量均为 100，确认结单。
+13. **企业资源计划 ERP** · `office` [采购付款](docs/videos/erp-pay.mp4)，`manager` [分次回款](docs/videos/erp.mp4) — 到货采购登记 1200 元付款；已结订单登记 10000 和 16000 元两次收款。两张原单的未结余额都应为 0。
 
-后端测试 `mvn test`；前端 `npm --prefix web run build`。已打包后运行 `npm --prefix tools ci`、`node tools/record.mjs --smoke` 做全流程浏览器验证。使用独立内存数据库，需本机 Chrome 和 Playwright 的 FFmpeg（录制步骤见部署说明）。
+![资源与结算：按原单核对收付款](docs/erp.png)
 
-## 开源
+## 第三课：排程、设备、审批与客服
 
-本项目原创代码、文档与演示采用 [MIT License](LICENSE)。第三方框架与工具遵循其各自许可；未包含商业模型、实际企业数据或任何现有 ERP 仓库代码。
+14. **产品生命周期管理 PLM** · `factory` [发布产品版本](docs/videos/plm.mp4) — 为「精密传动轴」录入物料和工艺说明，发布 V1。同名新版发布后旧版归档。
+15. **高级计划与排程 APS** · `sales` [追加一笔 80 件订单](docs/videos/crm-repeat.mp4)，先别手工排产。`factory` [配置并自动排程](docs/videos/aps.mp4) — 两条空闲产线日产能 20、40 件，系统选择后者并预留两天。
+16. **工业物联网 IoT** · `factory` [测点采集与告警](docs/videos/iot.mp4) — 登记上限 75，分别上报 68、81。第二次触发报修，到设备维护处理。实录使用手动上报，未接真实设备。
+17. **业务流程管理 BPM** · `admin` [设置双审门槛](docs/videos/bpm.mp4) 1000 元；`sales` [申请恰好 1000 元](docs/videos/oa-dual.mp4)，`manager` [初审](docs/videos/bip-first.mp4)，`admin` [复核](docs/videos/bip-final.mp4)。
+18. **企业 AI 知识库与客服** · `manager` [发布知识并提问](docs/videos/ai.mp4)，核对来源编号。`office` [转人工](docs/videos/ai-ticket.mp4)，`sales` [答复工单](docs/videos/ai-reply.mp4)。默认本地文本检索，可单独启用 Spring AI 生成回答。
+
+[扩展操作手册](docs/advanced.md) 包含每一步的前置条件、常见错误、验收题和实现原理。
+
+## 技术栈和源码入口
+
+- **Java 21、Spring Boot 3.5、Spring Security**：[Workflow](src/main/java/com/ligwen/suite/Workflow.java) 在服务端校验岗位、单据状态和事务边界，[Ledger](src/main/java/com/ligwen/suite/Ledger.java) 用 JDBC 参数化查询、行锁和可见性过滤访问 H2 或 PostgreSQL。Flyway 增量建表。
+- **业务逻辑**：[Fulfillment](src/main/java/com/ligwen/suite/Fulfillment.java) 核算签收、补产和收付款；[Planning](src/main/java/com/ligwen/suite/Planning.java) 计算产能、冻结版本和处理采样；[Approvals](src/main/java/com/ligwen/suite/Approvals.java) 根据金额选单审或双审。
+- **Vue 3、TypeScript、Vite**：[domain.ts](web/src/domain.ts) 描述菜单、字段、操作和岗位；[App.vue](web/src/App.vue) 展示表单、进度、余额和追溯。生产构建由 Java 同源提供页面和接口。
+- **Spring AI 1.1**：[SuiteApi](src/main/java/com/ligwen/suite/SuiteApi.java) 区分经营问数与知识问答。默认无需密钥，本地规则和检索均不等于模型推理。接入前先阅读[数据外发说明](docs/operations.md)。
+
+验证：`npm --prefix web ci`、`npm --prefix web run build`、`mvn -B clean verify`。另装 Chrome 和录制工具后执行 `node tools/record.mjs --smoke` 可用隔离内存库重走全部实操。详见[运行手册](docs/operations.md)。第三方框架与工具遵循其各自许可，本仓库不含商业模型、真实企业数据或其他 ERP 仓库的代码。
