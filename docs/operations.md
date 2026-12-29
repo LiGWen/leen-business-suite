@@ -54,6 +54,14 @@
 2. 旧单号、状态、父单和账号不变。抽查同名不同销售的客户、旧报价及工单数量；用[第八课](ledgers.md)的核对方法检查收发流水和原料预留。外部报表若直接查 `document`，需切到 `document_read`；新商机、跟进、订单和工单不再双写旧业务字段。回退时用升级前备份配套旧 JAR，先处理切换后产生的新数据。
 3. 客户档案与库存流水采用服务端分页，其他工作台记录仍在浏览器分页。`GET /api/me` 的 `ledgers` 表示可查询的台账。`GET /api/crm/customers?keyword=海岚&page=1` 按客户名搜索；`GET /api/wms/movements?keyword=SEAL&page=1` 按物料编码或品名搜索。每页最多 10 行，返回 `records` 和是否还有下一页 `more`。关键词最多 120 字，页码 1–1000000，按字面子串匹配，不区分英文大小写。接口独立检查会话权限。
 
+## v0.8 框架与会话升级
+
+停机并备份，使用副本升级，核对 V8 表字段注释及 V9 操作日志。主类为 `com.leen.suite.Application`，Maven 组为 `com.leen`；IDE 重新加载项目并清理旧构建。旧部署配置的主类名应一并更新。切换会话存储时安排用户重新登录。回退必须配套旧应用及升级前的备份，并先核对新增数据。详情见[第九课](foundation.md)及[数据字典](database.md)。
+
+- 默认本地会话，不要求 Redis。开发机用 `docker compose -f compose.yaml -f compose.redis.yaml up --build -d` 启动 PostgreSQL、内部 Redis 和应用。该覆盖文件只用于隔离联调，未配置 Redis 密码，也不映射 Redis 端口。停止时同样指定这两个文件并使用 `down`，不删数据卷。
+- 外部服务设置 `SPRING_PROFILES_ACTIVE=redis`，注入 `SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT`、`SPRING_DATA_REDIS_USERNAME`、`SPRING_DATA_REDIS_PASSWORD` 和按环境设置的 `SPRING_DATA_REDIS_SSL_ENABLED`。仅允许应用访问专用 Redis，限制网络与写权限。使用 Spring Session 默认 Java 序列化，禁止其他应用写入其命名空间。默认前缀 `leen:sessions:v1`，环境用 `SPRING_SESSION_REDIS_NAMESPACE` 分隔；会话闲置 30 分钟过期。连接及命令超时各 2 秒。服务不可用时不静默切回本机会话。跨版本修改身份结构时换前缀、重新登录，旧前缀自然过期。多实例还须共享 PostgreSQL、相同岗位配置和 HTTPS 设置。
+- 访问 `/actuator/health` 检查状态，默认不公开明细。日志默认输出到控制台；生产须配置受控采集、轮转、保留和告警。`leen.operation.write.failures` 记录操作日志写失败次数，不默认公开指标端点。日志记录不等于幂等保证。
+
 ## 开发与测试
 
 - 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
@@ -61,10 +69,10 @@
 - 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.8.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
 - 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.8.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
-- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V7，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
+- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V9，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
 - `node tools/check-guides.mjs` 检查文档相对链接和视频索引。安装 tools 依赖后，加 `--decode` 可用 FFmpeg 逐个完整解码视频。
-- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory` 或 `--ledgers` 可分别只演练第四、五、六、八课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
+- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory`、`--ledgers` 或 `--foundation` 可分别只演练第四、五、六、八、九课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
 
 ## 服务端接口
 
