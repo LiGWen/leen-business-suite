@@ -1,0 +1,17 @@
+target/
+node_modules/
+dist/
+data/
+.env*
+!.env.example
+*.log
+*.mv.db
+*.trace.db
+*.jks
+*.pem
+*.key
+.idea/
+.vscode/
+*.iml
+.DS_Store
+tools/raw/

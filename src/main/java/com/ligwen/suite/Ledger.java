@@ -1,0 +1,91 @@
+package com.ligwen.suite;
+
+import java.math.BigDecimal;
+import java.sql.*;
+import java.time.OffsetDateTime;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.*;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
+
+record Row(long id, String kind, String title, String detail, int qty, BigDecimal amount,
+           String status, Long parentId, String owner, OffsetDateTime createdAt) {
+    Row mask(String actor) {
+        if (Set.of("manager","admin","sales").contains(actor) || !Set.of("lead","order").contains(kind)) return this;
+        return new Row(id,kind,"客户 #" + id,detail,qty,BigDecimal.ZERO,status,parentId,owner,createdAt);
+    }
+}
+record Event(String actor, String action, long recordId, OffsetDateTime at) {}
+record Dashboard(List<Row> records, Map<String,Long> metrics, List<Event> audit) {}
+
+@Repository
+class Ledger {
+    private final JdbcTemplate db;
+    Ledger(JdbcTemplate db) { this.db=db; }
+    private static final RowMapper<Row> MAPPER = DataClassRowMapper.newInstance(Row.class);
+
+    Row lock(Long id, String kind, String status) {
+        if (id == null) throw Command.invalid("请选择单据");
+        var rows = db.query("select * from document where id=? for update", MAPPER,id);
+        if (rows.isEmpty()) throw Command.invalid("找不到单据");
+        Row r = rows.getFirst();
+        if ((!kind.equals(r.kind()) && !kind.equals("approval")) || !status.equals(r.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "单据类型或状态不符，请刷新后重试");
+        return r;
+    }
+
+    Row insert(String kind,String title,String detail,int qty,BigDecimal amount,String state,Long parent,String actor) {
+        var key=new GeneratedKeyHolder();
+        db.update(con -> {
+            PreparedStatement stmt=con.prepareStatement("""
+                insert into document(kind,title,detail,qty,amount,status,parent_id,owner)
+                values(?,?,?,?,?,?,?,?)""",new String[]{"id"});
+            stmt.setString(1,kind); stmt.setString(2,title); stmt.setString(3,detail);
+            stmt.setInt(4,qty); stmt.setBigDecimal(5,amount); stmt.setString(6,state);
+            stmt.setObject(7,parent); stmt.setString(8,actor);
+            return stmt;
+        },key);
+        return find(Objects.requireNonNull(key.getKey()).longValue());
+    }
+    Row child(Row parent,String kind,int qty,String status,String actor) {
+        return insert(kind,parent.title(),parent.detail(),qty,BigDecimal.ZERO,status,parent.id(),actor);
+    }
+    private Row find(long id) { return db.queryForObject("select * from document where id=?", MAPPER, id); }
+    Row move(Row r,String state) {
+        db.update("update document set status=? where id=?",state,r.id());
+        return find(r.id());
+    }
+    Row resolve(Row r,String state,String note) {
+        String text=r.detail()+" · "+note;
+        if (text.length()>600) throw Command.invalid("原说明和处理意见合计过长");
+        db.update("update document set status=?,detail=? where id=?",state,text,r.id());
+        return find(r.id());
+    }
+    int remaining(Row parent,String kind) {
+        return parent.qty()-db.queryForObject("select coalesce(sum(qty),0) from document where parent_id=? and kind=?",Integer.class,parent.id(),kind);
+    }
+    void audit(String actor,Command cmd,Row result) {
+        db.update("insert into event_log(actor,action,record_id,note) values (?,?,?,?)",actor,cmd.action(),result.id(),cmd.detail());
+    }
+    Dashboard read(String actor) {
+        boolean supervisor = Set.of("admin","manager").contains(actor);
+        var rows=db.query("""
+            select * from document where kind not in ('employee','purchase','expense','lead') or owner=? or ?
+            order by id desc""",MAPPER,actor,supervisor).stream().map(r -> r.mask(actor)).toList();
+        List<Event> events=db.query("""
+            select actor,action,record_id,happened_at from event_log where actor=? or ? order by id desc limit 100""",
+            (rs,i) -> new Event(rs.getString(1),rs.getString(2),rs.getLong(3),rs.getObject(4,OffsetDateTime.class)),actor,supervisor);
+        long onHand=rows.stream().filter(r -> r.kind().equals("lot") && !r.status().equals("待入库")).mapToLong(Row::qty).sum();
+        return new Dashboard(rows,Map.of(
+            "orders",rows.stream().filter(r->r.kind().equals("order")).count(),"ordered",sum(rows,"order"),
+            "produced",sum(rows,"batch"),"passed",sum(rows,"lot"),"rejected",sum(rows,"reject"),
+            "stock",onHand-sum(rows,"shipment"),"shipped",sum(rows,"shipment"),
+            "openRepairs",rows.stream().filter(r->r.status().equals("待维修")).count(),
+            "pending",rows.stream().filter(r->r.status().equals("待审批")).count()),events);
+    }
+    private static long sum(List<Row> rows,String kind) {
+        return rows.stream().filter(r -> r.kind().equals(kind)).mapToLong(Row::qty).sum();
+    }
+}

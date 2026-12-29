@@ -1,0 +1,23 @@
+CREATE TABLE document (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kind VARCHAR(24) NOT NULL,
+  title VARCHAR(120) NOT NULL,
+  detail VARCHAR(600) NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty >= 0),
+  amount NUMERIC(15,2) NOT NULL CHECK (amount >= 0),
+  status VARCHAR(24) NOT NULL,
+  parent_id BIGINT REFERENCES document(id),
+  owner VARCHAR(40) NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX doc_parent ON document(parent_id,kind);
+CREATE INDEX doc_lookup ON document(kind,status);
+CREATE TABLE event_log (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor VARCHAR(40) NOT NULL,
+  action VARCHAR(32) NOT NULL,
+  record_id BIGINT NOT NULL REFERENCES document(id),
+  note VARCHAR(600) NOT NULL,
+  happened_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX event_record ON event_log(record_id);
