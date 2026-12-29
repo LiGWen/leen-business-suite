@@ -1,11 +1,11 @@
 {
   "name": "leen-operations",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build"
+    "build": "node scripts/check-boundaries.mjs && vue-tsc --noEmit && vite build"
   },
   "dependencies": {
     "vue": "^3.5.20",

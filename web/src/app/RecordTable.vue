@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Search, FileStack } from 'lucide-vue-next'
-import { actions, rowActions } from './actions'
-import { kinds, operatorName, type Row, type User } from './domain'
-import type { Module } from './modules'
-import { number, quantity, time, type RecordIndex } from './records'
+import { actions, rowActions } from './catalog'
+import { kinds, operatorName, type Row, type User } from '../shared/domain'
+import type { Module } from '../shared/feature'
+import { number, quantity, time, type RecordIndex } from '../shared/records'
 
 const props = defineProps<{ user: User; area: Module; rows: Row[]; index: RecordIndex }>()
 const emit = defineEmits<{ open: [name: string, row: Row] }>()

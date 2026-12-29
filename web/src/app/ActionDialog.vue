@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { X } from 'lucide-vue-next'
-import { actions, type FormValues } from './actions'
-import { kinds, operatorName, type Row, type Snapshot } from './domain'
-import { number, quantity, time, type RecordIndex } from './records'
+import type { FormValues } from '../shared/feature'
+import { actions } from './catalog'
+import { kinds, operatorName, type Row, type Snapshot } from '../shared/domain'
+import { number, quantity, time, type RecordIndex } from '../shared/records'
 
 const props = defineProps<{ data: Snapshot; index: RecordIndex; busy: boolean; error: string }>()
 const emit = defineEmits<{ submit: [name: string, id: number | undefined, form: FormValues]; dismiss: [] }>()
@@ -38,20 +39,7 @@ const lineage = computed(() => {
 const upperLimit = computed(() => {
   const row = current.value
   if (!row) return undefined
-  switch (active.value) {
-    case 'inspect':
-      return row.qty
-    case 'collect':
-    case 'pay':
-      return props.index.due(row)
-    case 'sample':
-      return 2147483647
-    case 'report':
-    case 'ship':
-      return props.index.remaining(row)
-    default:
-      return undefined
-  }
+  return config.value?.max?.(row, props.index)
 })
 function open(name: string, row?: Row) {
   active.value = name

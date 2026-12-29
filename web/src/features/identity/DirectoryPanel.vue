@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { RequestApi } from './api'
-import { roles } from './domain'
-import { time } from './records'
+import type { RequestApi } from '../../shared/api'
+import { roles } from '../../shared/domain'
+import { time } from '../../shared/records'
 
 type Department = { id: number; name: string }
 type Member = { username: string; departmentId: number; role: string; enabled: boolean }

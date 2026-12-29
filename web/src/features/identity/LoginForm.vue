@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ArrowRight, Layers3 } from 'lucide-vue-next'
-import { roles } from './domain'
+import { roles } from '../../shared/domain'
 
 defineProps<{ busy: boolean; error: string }>()
 const emit = defineEmits<{ login: [username: string, password: string] }>()

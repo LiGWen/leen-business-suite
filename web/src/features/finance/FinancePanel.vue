@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Finance } from './domain'
+import type { Finance } from '../../shared/domain'
 
 defineProps<{ books: Finance }>()
 const emit = defineEmits<{ trace: [id: number] }>()

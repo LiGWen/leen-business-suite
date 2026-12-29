@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ChevronRight } from 'lucide-vue-next'
-import type { Snapshot } from './domain'
-import { number } from './records'
+import type { Snapshot } from '../../shared/domain'
+import { number } from '../../shared/records'
 
 const props = defineProps<{ materials: Snapshot['materials']; planning: boolean }>()
 const emit = defineEmits<{ plan: []; filter: [code: string] }>()
