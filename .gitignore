@@ -11,6 +11,7 @@ data/
 *.pem
 *.key
 .idea/
+.fastRequest/
 .vscode/
 *.iml
 .DS_Store

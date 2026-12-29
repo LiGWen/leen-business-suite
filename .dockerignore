@@ -1,5 +1,8 @@
 **/node_modules
 .git
+**/.idea
+**/.fastRequest
+**/.vscode
 **/dist
 **/target
 data
