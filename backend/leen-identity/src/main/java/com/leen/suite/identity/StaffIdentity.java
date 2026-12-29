@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.User;
 /** Spring Security 成功认证后会清除密码，只把岗位和账号版本等身份信息留在会话中。 */
 public final class StaffIdentity extends User implements RolePrincipal {
 
+    private static final long serialVersionUID = 1L;
     private final String role;
     private final String department;
     private final long revision;

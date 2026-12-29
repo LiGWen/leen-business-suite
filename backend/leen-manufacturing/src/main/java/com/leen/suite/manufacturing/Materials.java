@@ -1,5 +1,7 @@
 package com.leen.suite.manufacturing;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.AccessPolicy;
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
@@ -8,7 +10,6 @@ import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.domain.MovementType;
 import com.leen.suite.manufacturing.repository.StockLedger;
 import com.leen.suite.manufacturing.repository.WorkOrders;
-import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -57,14 +58,8 @@ class Materials implements ActionModule {
                 .anyMatch(r -> code.equals(r.title()))
         ) throw Command.invalid("同一版本不能重复添加物料编码");
         return ledger.insert(
-            "component",
-            code,
-            c.note(),
-            c.units(1, 1000000),
-            BigDecimal.ZERO,
-            "草稿用料",
-            draft.id(),
-            actor
+            new Ledger.Header("component", "草稿用料", draft.id(), actor),
+            Ledger.Content.units(code, c.note(), c.units(1, 1000000))
         );
     }
 
@@ -85,16 +80,10 @@ class Materials implements ActionModule {
                 .anyMatch(r -> child.title().equals(r.title()))
         ) throw Command.invalid("同一版本不能重复引用同名子件");
         Row line = ledger.insert(
-            "assembly",
-            child.title(),
-            "固定版本 #" + id + " · V" + child.qty(),
-            c.units(1, 1000000),
-            BigDecimal.ZERO,
-            "草稿用料",
-            draft.id(),
-            actor
+            new Ledger.Header("assembly", "草稿用料", draft.id(), actor),
+            Ledger.Content.units(child.title(), "固定版本 #" + id + " · V" + child.qty(), c.units(1, 1000000))
         );
-        db.update("insert into bom_link(assembly_id,revision_id) values(?,?)", line.id(), id);
+        db.update(sql("manufacturing/attach-assembly"), line.id(), id);
         // 在同一事务内试展开；循环引用或超量会连同刚写入的版本关系一起回滚。
         new BillOfMaterials(db).parts(draft.id());
         return line;
@@ -104,28 +93,16 @@ class Materials implements ActionModule {
         Row part = ledger.lock(c.id(), "component", "已启用");
         var order = new Command("purchase", null, c.requiredTitle(), part.title(), c.qty(), c.amount());
         Row purchase = approvals.submit(order, actor);
-        db.update("insert into material_purchase(purchase_id,component_id) values(?,?)", purchase.id(), part.id());
+        db.update(sql("manufacturing/bind-purchase"), purchase.id(), part.id());
         return purchase;
     }
 
     Row arrive(Row purchase, String actor) {
         AccessPolicy.requireOwner(purchase, actor);
-        var codes = db.queryForList(
-            """
-            select d.title from document d join material_purchase p on d.id=p.component_id
-            where p.purchase_id=?""",
-            String.class,
-            purchase.id()
-        );
+        var codes = db.queryForList(sql("manufacturing/find-purchased-material"), String.class, purchase.id());
         if (!codes.isEmpty()) ledger.insert(
-            "raw",
-            codes.getFirst(),
-            "采购到货 #" + purchase.id(),
-            purchase.qty(),
-            BigDecimal.ZERO,
-            "待收料",
-            purchase.id(),
-            actor
+            new Ledger.Header("raw", "待收料", purchase.id(), actor),
+            Ledger.Content.units(codes.getFirst(), "采购到货 #" + purchase.id(), purchase.qty())
         );
         return ledger.move(purchase, "已到货");
     }
@@ -153,12 +130,7 @@ class Materials implements ActionModule {
         if (revision == null) return work;
         var parts = new BillOfMaterials(db).parts(revision);
         if (parts.isEmpty()) return work;
-        db.update(
-            "insert into work_recipe(work_id,product_id,source_reject) values(?,?,?)",
-            work.id(),
-            revision,
-            reject
-        );
+        db.update(sql("manufacturing/bind-recipe"), work.id(), revision, reject);
         // 返工复用隔离品，只保留原版本以备后续补产，不重复预留或领用新料。
         if (rework) return work;
         ledger.serialize("materials");
@@ -171,14 +143,8 @@ class Materials implements ActionModule {
                 code + " 需 " + required + "，可用 " + available + "，缺 " + (required - available) + "。请先收料"
             );
             ledger.insert(
-                "allocation",
-                code,
-                "工单 #" + work.id() + " · 产品版本 #" + revision,
-                (int) required,
-                BigDecimal.ZERO,
-                "已预留",
-                work.id(),
-                actor
+                new Ledger.Header("allocation", "已预留", work.id(), actor),
+                Ledger.Content.units(code, "工单 #" + work.id() + " · 产品版本 #" + revision, (int) required)
             );
         }
         return ledger.move(work, "待领料");
@@ -189,7 +155,7 @@ class Materials implements ActionModule {
         boolean rework = c.action().equals("rework");
         Row reject = ledger.lock(c.id(), "reject", rework ? "隔离中" : "已报废");
         Row original = ledger.find(ledger.find(reject.parentId()).parentId());
-        var versions = db.queryForList("select product_id from work_recipe where work_id=?", Long.class, original.id());
+        var versions = db.queryForList(sql("manufacturing/find-work-version"), Long.class, original.id());
         String mode = rework ? "返工" : "补产";
         ledger.move(reject, "已转" + mode);
         Row work = workOrders.create(

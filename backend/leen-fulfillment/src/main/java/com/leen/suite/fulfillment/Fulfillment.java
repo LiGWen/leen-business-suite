@@ -1,10 +1,11 @@
 package com.leen.suite.fulfillment;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
-import java.math.BigDecimal;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -33,30 +34,14 @@ class Fulfillment implements ActionModule {
         Row shipment = ledger.lock(c.id(), "shipment", "已发货");
         ledger.move(shipment, "已派车");
         return ledger.insert(
-            "freight",
-            c.requiredTitle(),
-            c.note(),
-            shipment.qty(),
-            BigDecimal.ZERO,
-            "运输中",
-            shipment.id(),
-            actor
+            new Ledger.Header("freight", "运输中", shipment.id(), actor),
+            Ledger.Content.units(c.requiredTitle(), c.note(), shipment.qty())
         );
     }
 
     Row close(Command c) {
         Row order = ledger.lock(c.id(), "order", "已排产");
-        long signed = db.queryForObject(
-            """
-            select coalesce(sum(f.qty),0) from mes_work_order w
-            join document b on b.parent_id=w.document_id and b.kind='batch'
-            join document l on l.parent_id=b.id and l.kind='lot'
-            join document s on s.parent_id=l.id and s.kind='shipment'
-            join document f on f.parent_id=s.id and f.kind='freight' and f.status='已签收'
-            where w.order_id=?""",
-            Long.class,
-            order.id()
-        );
+        long signed = db.queryForObject(sql("fulfillment/sum-signed-units"), Long.class, order.id());
         if (signed != order.qty()) throw Command.invalid(
             "本单已签收 " + signed + " / " + order.qty() + " 件，未齐套不能结单"
         );

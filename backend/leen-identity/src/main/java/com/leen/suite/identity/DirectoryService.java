@@ -1,5 +1,7 @@
 package com.leen.suite.identity;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.AccessPolicy;
 import java.util.List;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,42 +34,38 @@ class DirectoryService {
 
     @Transactional(readOnly = true)
     public Directory read() {
-        var departments = db.query("select id,name from department order by id", (rs, i) ->
+        var departments = db.query(sql("identity/list-departments"), (rs, i) ->
             new Department(rs.getLong(1), rs.getString(2))
         );
-        var users = db.query(
-            "select username,role_key,department_id,enabled from staff_account order by username",
-            (rs, i) -> new Member(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getBoolean(4))
+        var users = db.query(sql("identity/list-accounts"), (rs, i) ->
+            new Member(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getBoolean(4))
         );
         return new Directory(departments, users, audit.latest());
     }
 
     @Transactional
-    public void addDepartment(String name) {
-        if (name == null || name.isBlank() || name.strip().length() > 80) throw invalid("部门名称须为 1–80 字");
+    public void addDepartment(DirectoryRequests.NewDepartment input) {
+        String name = input.name().strip();
         try {
-            db.update("insert into department(name) values(?)", name.strip());
+            db.update(sql("identity/insert-department"), name);
         } catch (DuplicateKeyException duplicate) {
             throw invalid("该部门已经存在");
         }
-        audit.record("admin", "新增部门：" + name.strip());
+        audit.record("admin", "新增部门：" + name);
     }
 
     @Transactional
-    public void create(String username, String password, String role, Long departmentId) {
-        if (
-            username == null || !username.matches("[a-z][a-z0-9_.-]{2,31}") || AccessPolicy.ROLES.contains(username)
-        ) throw invalid("账号须为 3–32 位且以小写字母开头，不能占用内置账号");
-        if (!AccountLookup.validPassword(password)) throw invalid("密码至少 12 个字符，不超过 72 个 UTF-8 字节");
+    public void create(DirectoryRequests.NewUser input) {
+        String username = input.username();
+        if (AccessPolicy.ROLES.contains(username)) throw invalid("不能占用内置账号");
+        if (!AccountLookup.validPassword(input.password())) throw invalid(
+            "密码至少 12 个字符，不超过 72 个 UTF-8 字节"
+        );
+        String role = input.role();
+        long departmentId = input.departmentId();
         validateAssignment(role, departmentId);
         try {
-            db.update(
-                "insert into staff_account(username,password_hash,role_key,department_id) values(?,?,?,?)",
-                username,
-                encoder.encode(password),
-                role,
-                departmentId
-            );
+            db.update(sql("identity/insert-account"), username, encoder.encode(input.password()), role, departmentId);
         } catch (DuplicateKeyException duplicate) {
             throw invalid("账号已经存在");
         }
@@ -75,19 +73,13 @@ class DirectoryService {
     }
 
     @Transactional
-    public void update(String username, String role, Long departmentId, Boolean enabled) {
+    public void update(String username, DirectoryRequests.Assignment input) {
+        String role = input.role();
+        long departmentId = input.departmentId();
+        boolean enabled = input.enabled();
         validateAssignment(role, departmentId);
-        if (enabled == null) throw invalid("请选择启用状态");
         // 更新与会话版本递增在同一条 SQL 内完成，保留用户名以便追溯历史经办人。
-        int affected = db.update(
-            """
-            update staff_account set role_key=?, department_id=?, enabled=?, revision=revision+1 where username=?
-            """,
-            role,
-            departmentId,
-            enabled,
-            username
-        );
+        int affected = db.update(sql("identity/update-assignment"), role, departmentId, enabled, username);
         if (affected == 0) throw invalid("找不到个人账号，内置账号不在此处管理");
         audit.record(
             "admin",
@@ -101,7 +93,7 @@ class DirectoryService {
         );
         if (
             departmentId == null ||
-            db.queryForObject("select count(*) from department where id=?", Integer.class, departmentId) == 0
+            db.queryForObject(sql("identity/count-departments"), Integer.class, departmentId) == 0
         ) throw invalid("请选择已有部门");
     }
 

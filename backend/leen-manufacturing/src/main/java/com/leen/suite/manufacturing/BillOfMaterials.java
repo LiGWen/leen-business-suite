@@ -1,5 +1,7 @@
 package com.leen.suite.manufacturing;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.Command;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,19 +18,13 @@ final class BillOfMaterials {
     private final Map<Long, Recipe> cache = new HashMap<>();
 
     BillOfMaterials(JdbcTemplate db) {
-        db.query(
-            """
-            select p.id,p.title,l.title,l.qty,b.revision_id from document p
-            join document l on l.parent_id=p.id and l.kind in ('component','assembly')
-            left join bom_link b on b.assembly_id=l.id where p.kind='product' order by l.id""",
-            rs -> {
-                long id = rs.getLong(1);
-                names.put(id, rs.getString(2));
-                lines
-                    .computeIfAbsent(id, k -> new ArrayList<>())
-                    .add(new Line(rs.getString(3), rs.getInt(4), rs.getObject(5, Long.class)));
-            }
-        );
+        db.query(sql("manufacturing/list-bom-links"), rs -> {
+            long id = rs.getLong(1);
+            names.put(id, rs.getString(2));
+            lines
+                .computeIfAbsent(id, k -> new ArrayList<>())
+                .add(new Line(rs.getString(3), rs.getInt(4), rs.getObject(5, Long.class)));
+        });
     }
 
     Map<String, Integer> parts(long revision) {

@@ -1,6 +1,8 @@
 package com.leen.suite.identity;
 
-import java.util.Map;
+import com.leen.suite.identity.DirectoryRequests.*;
+import com.leen.suite.kernel.Operation;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 /** 仅内置管理员可访问，路由权限集中配置在 SessionSecurity。 */
@@ -14,32 +16,31 @@ class DirectoryController {
         this.directory = directory;
     }
 
-    record NewDepartment(String name) {}
-
-    record NewUser(String username, String password, String role, Long departmentId) {}
-
-    record Assignment(String role, Long departmentId, Boolean enabled) {}
+    record Result(boolean ok) {}
 
     @GetMapping("/directory")
     DirectoryService.Directory directory() {
         return directory.read();
     }
 
+    @Operation("department.create")
     @PostMapping("/departments")
-    Map<String, Boolean> add(@RequestBody NewDepartment input) {
-        directory.addDepartment(input.name());
-        return Map.of("ok", true);
+    public Result add(@Valid @RequestBody NewDepartment input) {
+        directory.addDepartment(input);
+        return new Result(true);
     }
 
+    @Operation("account.create")
     @PostMapping("/users")
-    Map<String, Boolean> create(@RequestBody NewUser input) {
-        directory.create(input.username(), input.password(), input.role(), input.departmentId());
-        return Map.of("ok", true);
+    public Result create(@Valid @RequestBody NewUser input) {
+        directory.create(input);
+        return new Result(true);
     }
 
+    @Operation("account.assign")
     @PutMapping("/users/{username}")
-    Map<String, Boolean> assign(@PathVariable String username, @RequestBody Assignment input) {
-        directory.update(username, input.role(), input.departmentId(), input.enabled());
-        return Map.of("ok", true);
+    public Result assign(@PathVariable String username, @Valid @RequestBody Assignment input) {
+        directory.update(username, input);
+        return new Result(true);
     }
 }

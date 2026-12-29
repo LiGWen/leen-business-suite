@@ -1,5 +1,7 @@
 package com.leen.suite.identity;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.AccessPolicy;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -50,10 +52,7 @@ class AccountLookup implements UserDetailsService {
         );
         return db
             .query(
-                """
-                select a.username,a.password_hash,a.role_key,d.name,a.enabled,a.revision
-                  from staff_account a join department d on d.id=a.department_id
-                 where a.username=?""",
+                sql("identity/find-account"),
                 (rs, i) ->
                     new StaffIdentity(
                         rs.getString("username"),
@@ -75,14 +74,7 @@ class AccountLookup implements UserDetailsService {
         return (
             staff.revision() == 0 ||
             Boolean.TRUE.equals(
-                db.queryForObject(
-                    """
-                    select exists(select 1 from staff_account where username=? and enabled=true and revision=?)
-                    """,
-                    Boolean.class,
-                    staff.getUsername(),
-                    staff.revision()
-                )
+                db.queryForObject(sql("identity/check-revision"), Boolean.class, staff.getUsername(), staff.revision())
             )
         );
     }

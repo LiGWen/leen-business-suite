@@ -1,5 +1,7 @@
 package com.leen.suite.reporting;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.finance.Finance;
 import com.leen.suite.kernel.AccessPolicy;
 import com.leen.suite.kernel.Row;
@@ -30,33 +32,12 @@ public class DashboardQuery {
         boolean supervisor = AccessPolicy.isSupervisor(role);
         // 个人可看自己的申请与工单。调岗后，采购、人事、客户跟进等敏感记录还必须满足当前岗位。
         var rows = db
-            .query(
-                """
-                select * from document_read where ? or (
-                    kind not in ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact','processing')
-                    and (kind <> 'article' or status='已发布'))
-                    or (owner=? and (kind in ('expense','ticket')
-                        or (?='sales' and kind in ('lead','contact'))
-                        or (?='office' and kind in ('employee','transfer','purchase','payment'))))
-                    or (kind='ticket' and ?='sales')
-                    or (?='office' and kind='payment' and parent_id in
-                        (select id from document where kind='purchase' and owner=?))
-                order by id desc""",
-                MAPPER,
-                supervisor,
-                actor,
-                role,
-                role,
-                role,
-                role,
-                actor
-            )
+            .query(sql("reporting/visible-documents"), MAPPER, supervisor, actor, role, role, role, role, actor)
             .stream()
             .map(r -> r.mask(role))
             .toList();
         List<Event> events = db.query(
-            """
-            select actor,action,record_id,happened_at from event_log where actor=? or ? order by id desc limit 100""",
+            sql("reporting/visible-events"),
             (rs, i) ->
                 new Event(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getObject(4, OffsetDateTime.class)),
             actor,

@@ -5,7 +5,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /** 业务写请求。只允许传目标单号和业务字段，经办人与岗位始终取自已验证会话。 */
-public record Command(String action, Long id, String title, String detail, Integer qty, BigDecimal amount) {
+public record Command(
+    @jakarta.validation.constraints.NotBlank(message = "请选择业务动作") String action,
+    Long id,
+    @jakarta.validation.constraints.Size(max = 120, message = "名称不能超过 120 字") String title,
+    @jakarta.validation.constraints.Size(max = 290, message = "说明请控制在 290 字以内") String detail,
+    Integer qty,
+    BigDecimal amount
+) {
     public Command {
         action = action == null ? "" : action;
         title = title == null ? "" : title.strip();

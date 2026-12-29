@@ -5,7 +5,6 @@ import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
-import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
 
 /** 运营域负责申请、审批以及人事档案。员工档案变动不会直接修改登录账号。 */
@@ -35,14 +34,8 @@ record OperationsActions(Ledger ledger, Approvals approvals) implements ActionMo
 
     private Row hire(Command command, String actor) {
         return ledger.insert(
-            "employee",
-            command.requiredTitle(),
-            command.note(),
-            0,
-            BigDecimal.ZERO,
-            "在职",
-            null,
-            actor
+            new Ledger.Header("employee", "在职", null, actor),
+            Ledger.Content.units(command.requiredTitle(), command.note(), 0)
         );
     }
 
@@ -51,14 +44,8 @@ record OperationsActions(Ledger ledger, Approvals approvals) implements ActionMo
         AccessPolicy.requireOwner(employee, actor);
         if (command.action().equals("leave")) return ledger.move(employee, "已离职");
         return ledger.insert(
-            "transfer",
-            employee.title(),
-            command.note(),
-            0,
-            BigDecimal.ZERO,
-            "已调岗",
-            employee.id(),
-            actor
+            new Ledger.Header("transfer", "已调岗", employee.id(), actor),
+            Ledger.Content.units(employee.title(), command.note(), 0)
         );
     }
 }

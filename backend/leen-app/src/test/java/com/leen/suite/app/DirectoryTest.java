@@ -1,5 +1,6 @@
 package com.leen.suite.app;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -51,15 +52,15 @@ class DirectoryTest {
         if (!url.startsWith("jdbc:h2:mem:") && !url.endsWith("/leen_ci_test")) throw new IllegalStateException(
             "Use isolated test database"
         );
-        db.update("delete from event_log");
-        db.update("delete from document");
-        db.update("delete from crm_customer");
-        db.update("delete from identity_event");
-        db.update("delete from staff_account");
-        db.update("delete from department");
+        db.update(sql("test/clear-events"));
+        db.update(sql("test/clear-documents"));
+        db.update(sql("test/clear-customers"));
+        db.update(sql("test/clear-identity-events"));
+        db.update(sql("test/clear-staff"));
+        db.update(sql("test/clear-departments"));
         admin = login("admin", "isolated-test-only");
         send(post("/api/admin/departments").session(admin), Map.of("name", "生产一部")).andExpect(status().isOk());
-        departmentId = db.queryForObject("select id from department", Long.class);
+        departmentId = db.queryForObject(sql("test/department-id"), Long.class);
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, Object body) throws Exception {
@@ -94,13 +95,78 @@ class DirectoryTest {
     }
 
     @Test
+    void auditLinksRejectedAndSuccessfulRequestsWithoutRecordingBodies() throws Exception {
+        var failed = send(post("/api/admin/departments").session(admin), Map.of("name", "生产一部"))
+            .andExpect(status().isBadRequest())
+            .andReturn()
+            .getResponse();
+        String id = failed.getHeader("X-Request-Id");
+        assertThat(id).isNotBlank();
+        assertThat(json.readTree(failed.getContentAsByteArray()).path("requestId").asText()).isEqualTo(id);
+        String path = "/api/admin/operations/search";
+        send(post(path).session(admin), Map.of("keyword", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.records.length()").value(1))
+            .andExpect(jsonPath("$.records[0].actor").value("admin"))
+            .andExpect(jsonPath("$.records[0].operation").value("department.create"))
+            .andExpect(jsonPath("$.records[0].status").value(400))
+            .andExpect(jsonPath("$.records[0].durationMs").isNumber());
+        var other = login("sales", "isolated-test-only");
+        send(post(path).session(other), Map.of()).andExpect(status().isForbidden());
+        send(post(path), Map.of()).andExpect(status().isUnauthorized());
+        send(post("/api/admin/departments").session(admin), Map.of("name", "  "))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION"));
+        act(other, Map.of("action", "lead", "title", "私有客户", "detail", "部件", "qty", 1, "amount", 10)).andExpect(
+            status().isOk()
+        );
+        send(post("/api/login"), Map.of("username", password, "password", password)).andExpect(
+            status().isUnauthorized()
+        );
+        var result = send(post(path).session(admin), Map.of())
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.records[0].actor").value("anonymous"))
+            .andExpect(jsonPath("$.records[1].operation").value("business.lead"))
+            .andExpect(jsonPath("$.records[1].actor").value("sales"))
+            .andExpect(jsonPath("$.records[2].operation").value("department.create"))
+            .andExpect(jsonPath("$.records[2].status").value(400))
+            .andReturn()
+            .getResponse();
+        assertThat(json.readTree(result.getContentAsByteArray()).toString()).doesNotContain(
+            password,
+            "私有客户",
+            "生产一部"
+        );
+    }
+
+    @Test
+    void searchesUseValidatedBodiesAndRetainRoleChecks() throws Exception {
+        for (String path : java.util.List.of(
+            "/api/crm/customers/search",
+            "/api/wms/movements/search",
+            "/api/admin/operations/search"
+        )) {
+            send(post(path).session(admin), Map.of())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.records").isArray());
+            send(post(path).session(admin), Map.of("page", 0)).andExpect(status().isBadRequest());
+            send(post(path).session(admin), Map.of("keyword", "长".repeat(121))).andExpect(status().isBadRequest());
+            send(post(path).session(admin), Map.of("page", 1.5)).andExpect(status().isBadRequest());
+            send(post(path).session(admin), Map.of("actor", "admin")).andExpect(status().isBadRequest());
+        }
+        send(post("/api/wms/movements/search").session(login("sales", "isolated-test-only")), Map.of()).andExpect(
+            status().isForbidden()
+        );
+    }
+
+    @Test
     void customerLedgerSeparatesAccountsAndCountsEachContractOnce() throws Exception {
         create("staff.one", "sales").andExpect(status().isOk());
         var staff = login("staff.one", password);
         var sales = login("sales", "isolated-test-only");
         var quote = Map.of("action", "lead", "title", "客户甲", "detail", "夹具", "qty", 4, "amount", 1200);
         act(staff, quote).andExpect(status().isOk());
-        long id = db.queryForObject("select document_id from crm_opportunity", Long.class);
+        long id = db.queryForObject(sql("test/opportunity-id"), Long.class);
         for (String text : java.util.List.of("确认图纸", "小批试制")) {
             act(staff, Map.of("action", "follow", "id", id, "detail", text)).andExpect(status().isOk());
         }
@@ -175,7 +241,7 @@ class DirectoryTest {
         send(post("/api/login"), Map.of("username", "operator", "password", "wrong")).andExpect(
             status().isUnauthorized()
         );
-        String hash = db.queryForObject("select password_hash from staff_account", String.class);
+        String hash = db.queryForObject(sql("test/account-hash"), String.class);
         assertThat(hash).isNotEqualTo(password);
         String response = mvc
             .perform(get("/api/admin/directory").session(admin))
@@ -201,7 +267,7 @@ class DirectoryTest {
         send(post("/api/admin/departments").session(admin), Map.of("name", " 生产一部 ")).andExpect(
             status().isBadRequest()
         );
-        assertThat(db.queryForObject("select count(*) from staff_account", Integer.class)).isEqualTo(1);
+        assertThat(db.queryForObject(sql("test/account-count"), Integer.class)).isEqualTo(1);
     }
 
     @Test
@@ -213,7 +279,7 @@ class DirectoryTest {
         act(first, Map.of("action", "lead", "title", "客户甲", "detail", "套件", "qty", 1, "amount", 25))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.owner").value("staff.one"));
-        long id = db.queryForObject("select id from document where kind='lead'", Long.class);
+        long id = db.queryForObject(sql("test/lead-id"), Long.class);
         mvc.perform(get("/api/state").session(second)).andExpect(jsonPath("$.records").isEmpty());
         act(second, Map.of("action", "win", "id", id)).andExpect(status().isForbidden());
         act(first, Map.of("action", "win", "id", id)).andExpect(status().isOk());
@@ -233,7 +299,7 @@ class DirectoryTest {
         create("line.one", "factory").andExpect(status().isOk());
         var original = login("line.one", password);
         send(post("/api/admin/departments").session(admin), Map.of("name", "生产二部")).andExpect(status().isOk());
-        departmentId = db.queryForObject("select id from department where name=?", Long.class, "生产二部");
+        departmentId = db.queryForObject(sql("test/find-department"), Long.class, "生产二部");
         change("line.one", "factory", true);
         mvc.perform(get("/api/state").session(original)).andExpect(status().isUnauthorized());
         var current = login("line.one", password);
@@ -250,7 +316,7 @@ class DirectoryTest {
             buyer,
             Map.of("action", "purchase", "title", "示例供应商", "detail", "轴承", "qty", 2, "amount", 40)
         ).andExpect(status().isOk());
-        long id = db.queryForObject("select id from document where kind='purchase'", Long.class);
+        long id = db.queryForObject(sql("test/purchase-id"), Long.class);
         act(admin, Map.of("action", "approve", "id", id, "detail", "同意")).andExpect(status().isOk());
         var arrival = Map.of("action", "arrive", "id", id);
         act(peer, arrival).andExpect(status().isForbidden());
@@ -275,7 +341,7 @@ class DirectoryTest {
         act(first, Map.of("action", "apply", "title", "差旅", "detail", "申请", "amount", 10)).andExpect(
             status().isOk()
         );
-        long id = db.queryForObject("select id from document where kind='expense'", Long.class);
+        long id = db.queryForObject(sql("test/expense-id"), Long.class);
         act(first, Map.of("action", "approve", "id", id, "detail", "通过")).andExpect(status().isForbidden());
         change("supervisor", "manager", false);
         act(first, Map.of("action", "apply")).andExpect(status().isUnauthorized());

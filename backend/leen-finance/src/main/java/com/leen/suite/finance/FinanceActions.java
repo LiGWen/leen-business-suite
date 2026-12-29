@@ -1,5 +1,7 @@
 package com.leen.suite.finance;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.AccessPolicy;
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
@@ -27,14 +29,8 @@ record FinanceActions(Ledger ledger, JdbcTemplate db) implements ActionModule {
             throw Command.invalid("该工单已登记加工费");
         }
         return ledger.insert(
-            "processing",
-            work.title(),
-            command.note(),
-            0,
-            command.money(),
-            "已登记",
-            work.id(),
-            actor
+            new Ledger.Header("processing", "已登记", work.id(), actor),
+            Ledger.Content.money(work.title(), command.note(), command.money())
         );
     }
 
@@ -44,14 +40,12 @@ record FinanceActions(Ledger ledger, JdbcTemplate db) implements ActionModule {
         String type = incoming ? "receipt" : "payment";
         Row parent = incoming ? ledger.lock(c.id(), "order", "已结单") : ledger.lock(c.id(), "purchase", "已到货");
         if (!incoming) AccessPolicy.requireOwner(parent, actor);
-        BigDecimal paid = db.queryForObject(
-            "select coalesce(sum(amount),0) from document where parent_id=? and kind=?",
-            BigDecimal.class,
-            parent.id(),
-            type
-        );
+        BigDecimal paid = db.queryForObject(sql("finance/sum-payments"), BigDecimal.class, parent.id(), type);
         BigDecimal due = parent.amount().subtract(paid);
         if (c.money().compareTo(due) > 0) throw Command.invalid("本次金额超过未结余额 " + due.toPlainString() + " 元");
-        return ledger.insert(type, parent.title(), c.note(), 0, c.money(), "已登记", parent.id(), actor);
+        return ledger.insert(
+            new Ledger.Header(type, "已登记", parent.id(), actor),
+            Ledger.Content.money(parent.title(), c.note(), c.money())
+        );
     }
 }

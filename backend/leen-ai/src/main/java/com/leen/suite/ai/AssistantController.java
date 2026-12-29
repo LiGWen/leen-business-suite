@@ -1,5 +1,8 @@
 package com.leen.suite.ai;
 
+import com.leen.suite.kernel.Operation;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
 import java.security.Principal;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,15 +19,19 @@ public class AssistantController {
         this.knowledge = knowledge;
     }
 
-    public record Question(String question) {}
+    public record Question(
+        @NotBlank(message = "请输入问题") @Size(max = 300, message = "问题不能超过 300 字") String question
+    ) {}
 
+    @Operation("ai.support")
     @PostMapping("/support")
-    public Answer support(Principal user, @RequestBody Question input) {
+    public Answer support(Principal user, @Valid @RequestBody Question input) {
         return knowledge.support(user.getName(), input.question());
     }
 
+    @Operation("ai.ask")
     @PostMapping("/ask")
-    public Answer ask(Principal user, @RequestBody Question input) {
+    public Answer ask(Principal user, @Valid @RequestBody Question input) {
         return questions.ask(user.getName(), input.question());
     }
 }

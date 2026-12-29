@@ -26,7 +26,12 @@ class AccountController {
         this.audit = audit;
     }
 
-    record Login(String username, String password) {}
+    record Login(@jakarta.validation.constraints.NotBlank(message = "请填写账号") String username, String password) {
+        @Override
+        public String toString() {
+            return "Login[已隐藏]";
+        }
+    }
 
     record Account(
         String username,
@@ -37,8 +42,13 @@ class AccountController {
         Set<String> ledgers
     ) {}
 
+    @com.leen.suite.kernel.Operation("session.login")
     @PostMapping("/login")
-    Account login(@RequestBody Login body, HttpServletRequest request, HttpServletResponse response) {
+    public Account login(
+        @jakarta.validation.Valid @RequestBody Login body,
+        HttpServletRequest request,
+        HttpServletResponse response
+    ) {
         Authentication identity;
         try {
             // 与建号时使用相同的字节上限，避免超长输入进入 BCrypt。
@@ -75,8 +85,9 @@ class AccountController {
         );
     }
 
+    @com.leen.suite.kernel.Operation("session.logout")
     @PostMapping("/logout")
-    Map<String, Boolean> logout(Authentication auth, HttpSession session) {
+    public Map<String, Boolean> logout(Authentication auth, HttpSession session) {
         session.invalidate();
         SecurityContextHolder.clearContext();
         audit.record(auth.getName(), "退出登录");

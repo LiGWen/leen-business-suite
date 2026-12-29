@@ -1,5 +1,7 @@
 package com.leen.suite.identity;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,15 +20,12 @@ class IdentityAudit {
     }
 
     void record(String username, String event) {
-        db.update("insert into identity_event(username,event_type) values(?,?)", username, event);
+        db.update(sql("identity/insert-identity-event"), username, event);
     }
 
     List<Event> latest() {
-        return db.query(
-            """
-            select username,event_type,happened_at from identity_event order by id desc limit 100
-            """,
-            (rs, i) -> new Event(rs.getString(1), rs.getString(2), rs.getObject(3, OffsetDateTime.class))
+        return db.query(sql("identity/recent-identity-events"), (rs, i) ->
+            new Event(rs.getString(1), rs.getString(2), rs.getObject(3, OffsetDateTime.class))
         );
     }
 }

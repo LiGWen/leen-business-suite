@@ -4,7 +4,6 @@ import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
-import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
 
 /** 知识发布与人工工单只由明确的用户操作写入，模型问答没有写入入口。 */
@@ -23,14 +22,8 @@ record SupportActions(Ledger ledger) implements ActionModule {
 
     private Row create(Command command, String actor, String status) {
         return ledger.insert(
-            command.action(),
-            command.requiredTitle(),
-            command.note(),
-            0,
-            BigDecimal.ZERO,
-            status,
-            null,
-            actor
+            new Ledger.Header(command.action(), status, null, actor),
+            Ledger.Content.units(command.requiredTitle(), command.note(), 0)
         );
     }
 }

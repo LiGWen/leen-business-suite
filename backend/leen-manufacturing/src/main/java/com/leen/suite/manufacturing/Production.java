@@ -6,7 +6,6 @@ import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.domain.MovementType;
 import com.leen.suite.manufacturing.repository.StockLedger;
-import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
 
 /** 从开工到发货的实物流转。质检和分批操作都以原单为数量上限。 */
@@ -28,14 +27,8 @@ record Production(Ledger ledger, StockLedger stock) implements ActionModule {
         int rejected = batch.qty() - passed;
         if (passed > 0) ledger.child(batch, "lot", passed, "待入库", actor);
         if (rejected > 0) ledger.insert(
-            "reject",
-            batch.title(),
-            command.note(),
-            rejected,
-            BigDecimal.ZERO,
-            "隔离中",
-            batch.id(),
-            actor
+            new Ledger.Header("reject", "隔离中", batch.id(), actor),
+            Ledger.Content.units(batch.title(), command.note(), rejected)
         );
         return ledger.move(batch, "已检");
     }

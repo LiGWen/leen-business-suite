@@ -1,5 +1,6 @@
 package com.leen.suite.app;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -53,9 +54,9 @@ class FlowTest {
         if (!url.startsWith("jdbc:h2:mem:") && !url.endsWith("/leen_ci_test")) throw new IllegalStateException(
             "Use isolated test database"
         );
-        db.update("delete from event_log");
-        db.update("delete from document");
-        db.update("delete from crm_customer");
+        db.update(sql("test/clear-events"));
+        db.update(sql("test/clear-documents"));
+        db.update(sql("test/clear-customers"));
     }
 
     Row run(String actor, String action, Long id, int count) {
@@ -101,8 +102,8 @@ class FlowTest {
             var two = pool.submit(quote);
             assertThat(one.get(10, TimeUnit.SECONDS).id()).isNotEqualTo(two.get(10, TimeUnit.SECONDS).id());
         }
-        assertThat(db.queryForObject("select count(*) from crm_customer", Integer.class)).isEqualTo(1);
-        assertThat(db.queryForObject("select count(*) from crm_opportunity", Integer.class)).isEqualTo(2);
+        assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isEqualTo(1);
+        assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isEqualTo(2);
     }
 
     @Test
@@ -136,12 +137,8 @@ class FlowTest {
         assertThat(ledger.availableRaw(lot.title())).isEqualTo(2);
         assertThat(stock("AX-07").onHand()).isEqualTo(2);
         assertThat(query.read("warehouse").metrics()).containsEntry("stock", 1L);
-        assertThat(
-            db.queryForObject("select sum(qty) from document where kind in ('lead','order','work')", Long.class)
-        ).isZero();
-        assertThat(
-            db.queryForObject("select planned_units from mes_work_order where order_id=?", Integer.class, order.id())
-        ).isEqualTo(4);
+        assertThat(db.queryForObject(sql("test/sum-header-qty"), Long.class)).isZero();
+        assertThat(db.queryForObject(sql("test/planned-units"), Integer.class, order.id())).isEqualTo(4);
     }
 
     @Test
@@ -299,9 +296,7 @@ class FlowTest {
         run("factory", "publish", v2.id(), 0);
         Row next = run("sales", "win", run("sales", "lead", null, 20).id(), 0);
         assertThat(run("factory", "schedule", next.id(), 0).detail()).contains("慢线", "V2");
-        assertThat(
-            db.queryForObject("select revision_id from reservation where work_id=?", Long.class, work.id())
-        ).isEqualTo(v1.id());
+        assertThat(db.queryForObject(sql("test/reservation-version"), Long.class, work.id())).isEqualTo(v1.id());
         assertThat(query.read("admin").metrics().get("products")).isEqualTo(1L);
     }
 
@@ -328,7 +323,7 @@ class FlowTest {
             );
             for (var result : results) assertThat(result.get().kind()).isEqualTo("work");
         }
-        var dates = db.query("select start_day,end_day from reservation order by start_day", (rs, i) ->
+        var dates = db.query(sql("test/schedule-dates"), (rs, i) ->
             List.of(rs.getDate(1).toLocalDate(), rs.getDate(2).toLocalDate())
         );
         assertThat(dates).hasSize(2);
@@ -467,7 +462,7 @@ class FlowTest {
         Row order = run("sales", "win", run("sales", "lead", null, 10).id(), 0);
         run("warehouse", "receiveRaw", deliver(a, 20).id(), 0);
         assertThatThrownBy(() -> run("factory", "schedule", order.id(), 0)).hasMessageContaining("缺 30");
-        assertThat(db.queryForObject("select count(*) from reservation", Integer.class)).isZero();
+        assertThat(db.queryForObject(sql("test/reservation-count"), Integer.class)).isZero();
         assertThat(query.read("admin").records()).noneMatch(
             r -> r.kind().equals("work") || r.kind().equals("allocation")
         );
@@ -560,7 +555,7 @@ class FlowTest {
         Row next = command("factory", "product", null, "轴套", "改版", 0, "0");
         assertThatThrownBy(() -> attach(next, top, 1)).hasMessageContaining("同名");
         assertThatThrownBy(() -> attach(next, kit, 1000000)).hasMessageContaining("超过");
-        assertThat(db.queryForObject("select count(*) from bom_link", Integer.class)).isEqualTo(2);
+        assertThat(db.queryForObject(sql("test/bom-link-count"), Integer.class)).isEqualTo(2);
         run("factory", "publish", next.id(), 0);
         Row order = run("sales", "win", run("sales", "lead", null, 2).id(), 0);
         assertThat(stock("R1").shortage()).isEqualTo(26);

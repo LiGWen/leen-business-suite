@@ -1,11 +1,12 @@
 package com.leen.suite.manufacturing;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.ActionModule;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.repository.WorkOrders;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,18 +40,10 @@ class Planning implements ActionModule {
     Row product(Command c, String actor) {
         ledger.serialize("product");
         String name = c.requiredTitle();
-        int revision =
-            db.queryForObject("select count(*) from document where kind='product' and title=?", Integer.class, name) +
-            1;
+        int revision = db.queryForObject(sql("manufacturing/count-versions"), Integer.class, name) + 1;
         return ledger.insert(
-            "product",
-            name,
-            "V" + revision + " · " + c.note(),
-            revision,
-            BigDecimal.ZERO,
-            "草稿",
-            null,
-            actor
+            new Ledger.Header("product", "草稿", null, actor),
+            Ledger.Content.units(name, "V" + revision + " · " + c.note(), revision)
         );
     }
 
@@ -90,18 +83,12 @@ class Planning implements ActionModule {
         Row product = products.getFirst();
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         Slot chosen = db
-            .query(
-                """
-                select d.id,d.title,d.qty,max(r.end_day) as last_day from document d
-                left join reservation r on r.line_id=d.id where d.kind='line'
-                group by d.id,d.title,d.qty order by d.id""",
-                (rs, i) -> {
-                    LocalDate last = rs.getObject("last_day", LocalDate.class);
-                    LocalDate start = last == null || last.isBefore(today) ? today : last.plusDays(1);
-                    long days = Math.ceilDiv(order.qty(), rs.getInt("qty"));
-                    return new Slot(rs.getLong("id"), rs.getString("title"), start, start.plusDays(days - 1));
-                }
-            )
+            .query(sql("manufacturing/read-capacity"), (rs, i) -> {
+                LocalDate last = rs.getObject("last_day", LocalDate.class);
+                LocalDate start = last == null || last.isBefore(today) ? today : last.plusDays(1);
+                long days = Math.ceilDiv(order.qty(), rs.getInt("qty"));
+                return new Slot(rs.getLong("id"), rs.getString("title"), start, start.plusDays(days - 1));
+            })
             .stream()
             .min(java.util.Comparator.comparing(Slot::end).thenComparingLong(Slot::line))
             .orElseThrow(() -> Command.invalid("请先配置产线及日产能"));
@@ -130,7 +117,7 @@ class Planning implements ActionModule {
             actor
         );
         db.update(
-            "insert into reservation(work_id,line_id,revision_id,start_day,end_day) values(?,?,?,?,?)",
+            sql("manufacturing/reserve-line"),
             work.id(),
             chosen.line(),
             product.id(),

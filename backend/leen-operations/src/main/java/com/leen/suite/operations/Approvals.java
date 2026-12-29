@@ -23,7 +23,10 @@ public class Approvals {
     Row policy(Command c, String actor) {
         ledger.serialize("policy");
         for (Row previous : ledger.lookup("policy", "双审门槛", "生效中")) ledger.move(previous, "已停用");
-        return ledger.insert("policy", "双审门槛", c.note(), 0, c.money(), "生效中", null, actor);
+        return ledger.insert(
+            new Ledger.Header("policy", "生效中", null, actor),
+            Ledger.Content.money("双审门槛", c.note(), c.money())
+        );
     }
 
     /** 以提交时的规则决定审批流程；记录保存真实账号，授权判断使用岗位。 */
@@ -36,14 +39,13 @@ public class Approvals {
             "双审需经理和管理员分别办理，请由经办岗位发起"
         );
         return ledger.insert(
-            purchase ? "purchase" : "expense",
-            c.requiredTitle(),
-            c.note(),
-            purchase ? c.units(1, 100000000) : 0,
-            amount,
-            dual ? "待初审" : "待审批",
-            rules.isEmpty() ? null : rules.getFirst().id(),
-            actor
+            new Ledger.Header(
+                purchase ? "purchase" : "expense",
+                dual ? "待初审" : "待审批",
+                rules.isEmpty() ? null : rules.getFirst().id(),
+                actor
+            ),
+            new Ledger.Content(c.requiredTitle(), c.note(), purchase ? c.units(1, 100000000) : 0, amount)
         );
     }
 

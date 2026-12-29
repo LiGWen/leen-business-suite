@@ -1,5 +1,7 @@
 package com.leen.suite.manufacturing.repository;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,14 +20,8 @@ public class WorkOrders {
     }
 
     public Row create(String product, String remark, int units, long orderId, String actor) {
-        long id = ledger.open("work", "待开工", orderId, actor, remark);
-        db.update(
-            "insert into mes_work_order(document_id, order_id, product_name, planned_units) values(?,?,?,?)",
-            id,
-            orderId,
-            product,
-            units
-        );
+        long id = ledger.open(new Ledger.Header("work", "待开工", orderId, actor), remark);
+        db.update(sql("manufacturing/insert-work-order"), id, orderId, product, units);
         return ledger.find(id);
     }
 }

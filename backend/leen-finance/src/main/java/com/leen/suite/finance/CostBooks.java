@@ -1,5 +1,6 @@
 package com.leen.suite.finance;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
 import static java.math.BigDecimal.ZERO;
 
 import com.leen.suite.kernel.Row;
@@ -32,17 +33,10 @@ final class CostBooks {
 
     /** 收发动作在物料锁内写审计。必须按完整事件顺序计价，不能按工单号或最近 100 条日志推算。 */
     void replay(JdbcTemplate db) {
-        db.query(
-            """
-            select action, record_id from event_log
-             where action in ('arrive','receiveRaw','issue','processing','closeOrder','collect','pay')
-             order by id
-            """,
-            result -> {
-                Row source = documents.get(result.getLong("record_id"));
-                post(result.getString("action"), source);
-            }
-        );
+        db.query(sql("finance/list-material-events"), result -> {
+            Row source = documents.get(result.getLong("record_id"));
+            post(result.getString("action"), source);
+        });
     }
 
     private void post(String action, Row source) {

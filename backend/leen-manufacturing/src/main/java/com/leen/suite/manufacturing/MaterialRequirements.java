@@ -1,5 +1,7 @@
 package com.leen.suite.manufacturing;
 
+import static com.leen.suite.kernel.SqlFiles.sql;
+
 import com.leen.suite.kernel.Row;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,7 +28,7 @@ public final class MaterialRequirements {
         }
         // 已归档产品的剩余库存仍需显示；新产品的缺料也不能因尚无收发流水而漏算。
         var result = new TreeMap<String, MaterialBalance>();
-        db.query("select item_name, on_hand, reserved, available from raw_balance", rs -> {
+        db.query(sql("manufacturing/read-raw-balances"), rs -> {
             String code = rs.getString("item_name");
             long required = demand.getOrDefault(code, 0L);
             long available = rs.getLong("available");
