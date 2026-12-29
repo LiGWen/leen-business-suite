@@ -1,23 +1,4 @@
-import {
-  UsersRound,
-  Factory,
-  ScanLine,
-  Warehouse,
-  Wrench,
-  ReceiptText,
-  ContactRound,
-  PackageOpen,
-  PanelsTopLeft,
-  ChartNoAxesCombined,
-  CalendarRange,
-  Boxes,
-  Truck,
-  ClipboardList,
-  Wallet,
-  RadioTower,
-  Workflow,
-  MessagesSquare,
-} from 'lucide-vue-next'
+/** 与服务端 Row 对应，parentId 指向来源单据，owner 是经办账号而非岗位。 */
 export type Row = {
   id: number
   kind: string
@@ -30,15 +11,27 @@ export type Row = {
   parentId: number | null
   createdAt: string
 }
+
 export type Finance = {
   receivable: number
   payable: number
   cashChange: number
   rawValue: number
-  orders: { id: number; contract: number; material: number; processing: number; total: number; gross: number | null; collected: number }[]
+  orders: {
+    id: number
+    contract: number
+    material: number
+    processing: number
+    total: number
+    // 未结单或未记录成本时不估算毛利，不能按 0 元展示。
+    gross: number | null
+    collected: number
+  }[]
   entries: { source: number; memo: string; debit: string; credit: string; amount: number }[]
   accounts: { name: string; debit: number; credit: number }[]
 }
+
+/** 同一次工作台查询得到的可见数据；无财务权限时 finance 为 null。 */
 export type Snapshot = {
   finance: Finance | null
   materials: {
@@ -53,7 +46,15 @@ export type Snapshot = {
   metrics: Record<string, number>
   audit: { actor: string; action: string; recordId: number; at: string }[]
 }
-export type User = { username: string; role: string }
+
+export type User = {
+  username: string
+  role: string
+  department: string | null
+  actions: string[]
+  modules: string[]
+}
+
 export const roles: Record<string, string> = {
   admin: '系统管理',
   sales: '销售',
@@ -64,6 +65,12 @@ export const roles: Record<string, string> = {
   manager: '经理',
   viewer: '只读访客',
 }
+
+// 个人账号按原名显示；只对八个内置账号使用岗位中文名。
+export function operatorName(username: string) {
+  return Object.hasOwn(roles, username) ? roles[username] : username
+}
+
 export const kinds: Record<string, string> = {
   lead: '商机',
   order: '订单',
@@ -93,540 +100,4 @@ export const kinds: Record<string, string> = {
   component: '用料明细',
   raw: '原料批',
   allocation: '领料明细',
-}
-export const groups: Record<string, string> = {
-  crm: '销售与制造',
-  oa: '企业运营',
-  oms: '履约与工程',
-  iot: '连接与服务',
-  bip: '管理与洞察',
-}
-export const modules = [
-  {
-    key: 'crm',
-    label: '客户关系',
-    icon: UsersRound,
-    show: ['lead', 'order', 'contact'],
-    create: 'lead',
-    hint: '记录客户意向与合同金额。成交后生成订单，进入生产排产。',
-  },
-  {
-    key: 'mes',
-    label: '生产执行',
-    icon: Factory,
-    show: ['order', 'work', 'batch', 'reject'],
-    hint: '可手工排产或从计划排程自动建单。报废后点发起补产，补产工单仍需报工、送检。',
-  },
-  {
-    key: 'qms',
-    label: '质量管理',
-    icon: ScanLine,
-    show: ['batch', 'lot', 'reject'],
-    hint: '检查每个报工批次，按合格数量拆分。隔离品无法入库。',
-  },
-  {
-    key: 'wms',
-    label: '仓储管理',
-    icon: Warehouse,
-    show: ['lot', 'shipment', 'raw', 'work', 'allocation'],
-    hint: '原料到货后收料，按待领料工单整套发料。成品另行入库和发货，两类库存独立核算。',
-  },
-  {
-    key: 'eam',
-    label: '设备维护',
-    icon: Wrench,
-    show: ['repair'],
-    create: 'repair',
-    hint: '登记设备和故障现象，维修后填写处理结果并关闭报修单。',
-  },
-  {
-    key: 'oa',
-    label: '办公协同',
-    icon: ReceiptText,
-    show: ['expense'],
-    create: 'apply',
-    hint: '提交费用申请，由另一位经理或管理员在企业平台审批。',
-  },
-  {
-    key: 'hrm',
-    label: '人力资源',
-    icon: ContactRound,
-    show: ['employee', 'transfer'],
-    create: 'hire',
-    hint: '办理员工入职与离职留档。人事档案不会自动创建登录账号。',
-  },
-  {
-    key: 'srm',
-    label: '供应采购',
-    icon: PackageOpen,
-    show: ['purchase'],
-    create: 'purchase',
-    hint: '登记供应商和物料，交给经理审批。确认到货只更改采购单，不增加成品库存。',
-  },
-  {
-    key: 'mrp',
-    label: '物料需求',
-    icon: ClipboardList,
-    show: ['component', 'raw', 'allocation'],
-    hint: '点击编码筛选明细，从已启用用料发起采购，在供应采购确认到货，再到仓储管理收料和领料。',
-  },
-  {
-    key: 'erp',
-    label: '资源与结算',
-    icon: Wallet,
-    show: ['order', 'purchase', 'receipt', 'payment'],
-    hint: '已结单订单可登记收款，已到货采购可登记付款。余额按原单独立核算，仅作内部台账。',
-  },
-  {
-    key: 'fin',
-    label: '成本与财务',
-    icon: ReceiptText,
-    show: ['work', 'processing'],
-    hint: '请在完工后、销售结单前登记工单加工费。原料按领用时移动加权平均计价，收付款请到资源与结算。',
-  },
-  {
-    key: 'oms',
-    label: '订单管理',
-    icon: ClipboardList,
-    show: ['order'],
-    hint: '对照订购、出库与签收数量。全部签收后由销售结单，再到资源与结算登记回款。',
-  },
-  {
-    key: 'tms',
-    label: '运输管理',
-    icon: Truck,
-    show: ['shipment', 'freight'],
-    hint: '按仓库发货单派车，登记承运商和运单号，收到回执后确认签收。',
-  },
-  {
-    key: 'plm',
-    label: '产品版本',
-    icon: Boxes,
-    show: ['product', 'component', 'assembly'],
-    create: 'product',
-    hint: '草稿可添加原料或引用已发布子件。引用固定版本，子件改版不自动替换。发布后按产品名匹配订单。',
-  },
-  {
-    key: 'aps',
-    label: '计划排程',
-    icon: CalendarRange,
-    show: ['line', 'order', 'work'],
-    create: 'line',
-    hint: '先发布产品并配置产线。自动选择最早完工的产线，按自然日独占产能，生成可开工的工单。',
-  },
-  {
-    key: 'iot',
-    label: '设备采集',
-    icon: RadioTower,
-    show: ['device', 'reading', 'repair'],
-    create: 'device',
-    hint: '为设备测点设置上限，手动或通过接口上报整数读数。超过上限时自动生成设备报修单。',
-  },
-  {
-    key: 'bpm',
-    label: '流程管理',
-    icon: Workflow,
-    show: ['policy', 'expense', 'purchase'],
-    create: 'policy',
-    hint: '达到门槛的新申请须经理初审、管理员复核；其余走单审。更改规则不改变在途单据。审批请到企业平台。',
-  },
-  {
-    key: 'ai',
-    label: '知识与客服',
-    icon: MessagesSquare,
-    show: ['article', 'ticket'],
-    create: 'support',
-    hint: '按关键词从已发布知识中查找答案，核对来源。未解决时提交人工工单，由销售答复。',
-  },
-  {
-    key: 'bip',
-    label: '企业平台',
-    icon: PanelsTopLeft,
-    show: ['expense', 'purchase'],
-    hint: '集中处理费用和采购审批，核对岗位权限与最近操作。申请人不能审批自己的单据。',
-  },
-  {
-    key: 'bi',
-    label: '经营分析',
-    icon: ChartNoAxesCombined,
-    show: Object.keys(kinds),
-    create: 'ask',
-    hint: '按可见数据汇总生产、质量与交付表现。选择单据编号可以检查来源。',
-  },
-]
-export const metrics: Record<string, string> = {
-  orders: '成交订单',
-  ordered: '订购总量',
-  produced: '累计报工',
-  passed: '检验合格',
-  rejected: '累计不合格',
-  stock: '成品在库',
-  shipped: '累计发货',
-  openRepairs: '待维修',
-  pending: '可见待审批',
-  signed: '累计签收',
-  shortfall: '待发件数',
-  closed: '已结订单',
-  inTransit: '在途件数',
-  lines: '产线总数',
-  awaitingPlan: '待排订单',
-  products: '已发布产品',
-  devices: '监测点数',
-  alarms: '累计超限',
-  articles: '已发布知识',
-  tickets: '待解答',
-  review: '待复核',
-  receipts: '收款笔数',
-  payments: '付款笔数',
-  missingCodes: '缺料种数',
-  awaitingIssue: '待领料工单',
-  awaitingRaw: '待收原料批',
-  rework: '累计转返工',
-}
-export const cards: Record<string, string[]> = {
-  mrp: ['missingCodes', 'awaitingRaw', 'awaitingIssue'],
-  erp: ['receipts', 'payments', 'closed'],
-  oms: ['ordered', 'shortfall', 'signed'],
-  tms: ['shipped', 'inTransit', 'signed'],
-  plm: ['products'],
-  aps: ['lines', 'products', 'awaitingPlan'],
-  iot: ['devices', 'alarms', 'openRepairs'],
-  bpm: ['pending', 'review'],
-  ai: ['articles', 'tickets'],
-  crm: ['orders', 'ordered', 'shipped'],
-  mes: ['ordered', 'produced', 'passed'],
-  qms: ['passed', 'rejected', 'rework'],
-  wms: ['passed', 'stock', 'shipped'],
-  eam: ['openRepairs'],
-  oa: ['pending'],
-  srm: ['pending'],
-  hrm: [],
-  bip: ['pending', 'openRepairs', 'orders'],
-  bi: ['orders', 'stock', 'shipped'],
-}
-export type Field = 'title' | 'detail' | 'qty' | 'amount' | 'question'
-export type Action = {
-  name: string
-  role: string
-  fields?: Partial<Record<Field, string>>
-  kind?: string
-  status?: string
-  area?: string
-  help?: string
-}
-export const actions: Record<string, Action> = {
-  assembly: {
-    name: '引用子件', area: 'plm', role: 'factory', kind: 'product', status: '草稿',
-    fields: { title: '已发布版本', qty: '每件所需子件数' },
-    help: '子件须有用料清单，最多 8 层。系统合并同编码原料，不单独扣子件库存。',
-  },
-  processing: {
-    name: '登记加工费', area: 'fin', role: 'manager', kind: 'work', status: '已完工',
-    fields: { amount: '本工单加工费合计（元）', detail: '费用依据' },
-    help: '每张工单仅可登记一次，提交后不能修改。按已发生未支付的加工费核算，不计入采购应付。',
-  },
-  component: {
-    name: '添加用料',
-    area: 'plm',
-    role: 'factory',
-    kind: 'product',
-    status: '草稿',
-    fields: { title: '物料编码（例如 AX-01）', detail: '物料名称及规格', qty: '每件成品用量（正整数）' },
-    help: '同一编码共用库存，请确保每个编码只代表一种规格。',
-  },
-  buyMaterial: {
-    name: '采购原料',
-    area: 'mrp',
-    role: 'office',
-    kind: 'component',
-    status: '已启用',
-    fields: { title: '供应商', qty: '采购数量（件）', amount: '总金额（元）' },
-    help: '请先核对在途采购，避免重复下单。采购审批通过后，到供应采购确认到货。',
-  },
-  receiveRaw: {
-    name: '原料收料',
-    area: 'wms',
-    role: 'warehouse',
-    kind: 'raw',
-    status: '待收料',
-    help: '整批收料后才计入可用量，不增加成品库存。',
-  },
-  issue: {
-    name: '工单领料',
-    area: 'wms',
-    role: 'warehouse',
-    kind: 'work',
-    status: '待领料',
-    help: '一次领用该工单的全部预留用料，完成后生产人员可开工。',
-  },
-  rework: {
-    name: '转返工',
-    area: 'qms',
-    role: 'quality',
-    kind: 'reject',
-    status: '隔离中',
-    help: '复用本批隔离品，不再领新料。转返工后不可报废原隔离单，须重新开工、报工、检验。',
-  },
-  lead: {
-    name: '新建商机',
-    role: 'sales',
-    fields: { title: '客户名称', detail: '产品名称', qty: '订购数量', amount: '合同总额（元）' },
-  },
-  win: {
-    name: '确认成交',
-    role: 'sales',
-    area: 'crm',
-    kind: 'lead',
-    status: '跟进中',
-    help: '将生成一笔待排产订单。',
-  },
-  lose: {
-    name: '标记流失',
-    role: 'sales',
-    area: 'crm',
-    kind: 'lead',
-    status: '跟进中',
-    help: '此商机将关闭，不生成订单。',
-  },
-  plan: { name: '排产', role: 'factory', area: 'mes', kind: 'order', status: '待排产' },
-  start: { name: '开工', role: 'factory', area: 'mes', kind: 'work', status: '待开工' },
-  report: {
-    name: '报工',
-    role: 'factory',
-    area: 'mes',
-    kind: 'work',
-    status: '生产中',
-    fields: { qty: '本次报工数量' },
-  },
-  inspect: {
-    name: '提交检验',
-    role: 'quality',
-    area: 'qms',
-    kind: 'batch',
-    status: '待检',
-    fields: { qty: '合格数量（可为 0）', detail: '不合格原因（全部合格可留空）' },
-  },
-  scrap: {
-    name: '报废',
-    role: 'quality',
-    area: 'qms',
-    kind: 'reject',
-    status: '隔离中',
-    help: '整批隔离品将报废，操作不可撤销。',
-  },
-  receive: { name: '入库', role: 'warehouse', area: 'wms', kind: 'lot', status: '待入库' },
-  ship: {
-    name: '分批发货',
-    role: 'warehouse',
-    area: 'wms',
-    kind: 'lot',
-    status: '已入库',
-    fields: { qty: '本次出库数量' },
-  },
-  repair: { name: '设备报修', role: 'factory', fields: { title: '设备名称或编号', detail: '故障描述' } },
-  fix: {
-    name: '完成维修',
-    role: 'factory',
-    area: 'eam',
-    kind: 'repair',
-    status: '待维修',
-    fields: { detail: '维修结果' },
-  },
-  apply: {
-    name: '申请费用',
-    role: 'staff',
-    fields: { title: '事由', detail: '用途说明', amount: '申请金额（元）' },
-  },
-  hire: { name: '登记入职', role: 'office', fields: { title: '员工姓名', detail: '部门与岗位' } },
-  leave: { name: '登记离职', role: 'office', area: 'hrm', kind: 'employee', status: '在职' },
-  purchase: {
-    name: '新建采购',
-    role: 'office',
-    fields: { title: '供应商名称', detail: '物料名称', qty: '采购数量', amount: '采购总额（元）' },
-  },
-  arrive: { name: '确认到货', role: 'office', area: 'srm', kind: 'purchase', status: '已通过' },
-  approve: { name: '通过', role: 'manager', area: 'bip', status: '待审批', fields: { detail: '审批意见' } },
-  deny: { name: '驳回', role: 'manager', area: 'bip', status: '待审批', fields: { detail: '驳回原因' } },
-  follow: {
-    name: '记录跟进',
-    role: 'sales',
-    area: 'crm',
-    kind: 'lead',
-    status: '跟进中',
-    fields: { detail: '沟通内容与下一步' },
-  },
-  transfer: {
-    name: '登记调岗',
-    role: 'office',
-    area: 'hrm',
-    kind: 'employee',
-    status: '在职',
-    fields: { detail: '新部门与岗位' },
-  },
-  replace: {
-    name: '发起补产',
-    role: 'factory',
-    area: 'mes',
-    kind: 'reject',
-    status: '已报废',
-    help: '按报废数量一次性生成补产工单。仍需开工、报工和重新检验。',
-  },
-  product: {
-    name: '新建版本',
-    role: 'factory',
-    fields: { title: '产品名称（与订单一致）', detail: '物料清单与工艺说明' },
-  },
-  publish: {
-    name: '发布版本',
-    role: 'factory',
-    area: 'plm',
-    kind: 'product',
-    status: '草稿',
-    help: '将归档同名产品的原发布版本。',
-  },
-  line: {
-    name: '配置产线',
-    role: 'factory',
-    fields: { title: '产线名称', detail: '车间与说明', qty: '日产能（件）' },
-  },
-  schedule: { name: '自动排程', role: 'factory', area: 'aps', kind: 'order', status: '待排产' },
-  dispatch: {
-    name: '派车',
-    role: 'warehouse',
-    area: 'tms',
-    kind: 'shipment',
-    status: '已发货',
-    fields: { title: '承运商', detail: '运单编号' },
-  },
-  sign: {
-    name: '确认签收',
-    role: 'warehouse',
-    area: 'tms',
-    kind: 'freight',
-    status: '运输中',
-    fields: { detail: '签收回执编号' },
-  },
-  closeOrder: {
-    name: '确认结单',
-    role: 'sales',
-    area: 'oms',
-    kind: 'order',
-    status: '已排产',
-    help: '须全部签收。请先与经理核对加工费，结单后不能补登加工费，可登记收款。',
-  },
-  collect: {
-    name: '登记收款',
-    role: 'manager',
-    area: 'erp',
-    kind: 'order',
-    status: '已结单',
-    fields: { amount: '本次收款（元）', detail: '回款凭据编号' },
-  },
-  pay: {
-    name: '登记付款',
-    role: 'office',
-    area: 'erp',
-    kind: 'purchase',
-    status: '已到货',
-    fields: { amount: '本次付款（元）', detail: '付款凭据编号' },
-  },
-  device: {
-    name: '登记测点',
-    role: 'factory',
-    fields: { title: '设备及测点名称', detail: '指标与单位', qty: '告警上限（正整数）' },
-  },
-  sample: {
-    name: '上报读数',
-    role: 'factory',
-    area: 'iot',
-    kind: 'device',
-    status: '监测中',
-    fields: { qty: '当前读数（非负整数）' },
-  },
-  policy: {
-    name: '设置双审',
-    role: 'admin',
-    fields: { amount: '双审门槛（元，含本数）', detail: '适用说明' },
-    help: '替换当前规则。达到门槛的申请须由普通经办岗位提交。',
-  },
-  disable: {
-    name: '停用规则',
-    role: 'admin',
-    area: 'bpm',
-    kind: 'policy',
-    status: '生效中',
-    help: '后续新申请恢复单审。',
-  },
-  firstPass: {
-    name: '初审通过',
-    role: 'manager',
-    area: 'bip',
-    status: '待初审',
-    fields: { detail: '初审意见（最多 140 字）' },
-  },
-  firstDeny: {
-    name: '初审驳回',
-    role: 'manager',
-    area: 'bip',
-    status: '待初审',
-    fields: { detail: '驳回原因（最多 140 字）' },
-  },
-  finalPass: {
-    name: '复核通过',
-    role: 'admin',
-    area: 'bip',
-    status: '待复核',
-    fields: { detail: '复核意见（最多 140 字）' },
-  },
-  finalDeny: {
-    name: '复核驳回',
-    role: 'admin',
-    area: 'bip',
-    status: '待复核',
-    fields: { detail: '驳回原因（最多 140 字）' },
-  },
-  article: {
-    name: '撰写知识',
-    role: 'manager',
-    fields: { title: '主题或常见问题', detail: '答复（发布后组织内公开）' },
-  },
-  release: { name: '发布知识', role: 'manager', area: 'ai', kind: 'article', status: '草稿' },
-  archive: { name: '下架', role: 'manager', area: 'ai', kind: 'article', status: '已发布' },
-  support: {
-    name: '知识问答',
-    role: 'all',
-    fields: { question: '问题或关键词' },
-    help: '默认本地检索。开启客服模型后会外发问题及命中的已发布条目，请勿输入敏感信息。',
-  },
-  ticket: {
-    name: '转人工',
-    role: 'staff',
-    fields: { title: '工单主题', detail: '问题描述（请勿填写隐私信息）' },
-  },
-  reply: {
-    name: '答复',
-    role: 'sales',
-    area: 'ai',
-    kind: 'ticket',
-    status: '待解答',
-    fields: { detail: '处理办法' },
-  },
-  ask: {
-    name: '经营问数',
-    role: 'all',
-    fields: { question: '问题，例如：当前合格率是多少？' },
-    help: '默认使用本地指标。启用模型时会发送问题和汇总数字，请勿输入个人或商业秘密。',
-  },
-}
-export const empty: Record<string, string> = {
-  mes: '请先在客户关系中成交一笔商机。',
-  qms: '请先在生产执行中完成一次报工。',
-  wms: '请先在质量管理中检验出合格品。',
-  oms: '请先在客户关系中成交订单。',
-  tms: '仓储管理发货后才能派车。',
-  erp: '请先成交订单或新建采购单。',
-  ai: '由经理发布知识条目，或点击转人工提交问题。',
-  bpm: '管理员可设置双审门槛，未设置时走单审。',
-  bip: '请先发起费用或采购申请。',
-  bi: '从客户关系录入第一笔商机，或尝试经营问数。',
 }

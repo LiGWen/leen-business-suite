@@ -28,6 +28,8 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts && npm run format:check
+        working-directory: tools
       - run: node tools/check-guides.mjs
       - run: npm ci && npm run build
         working-directory: web
