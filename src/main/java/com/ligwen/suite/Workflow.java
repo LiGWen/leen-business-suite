@@ -37,10 +37,10 @@ record Command(String action,Long id,String title,String detail,Integer qty,BigD
 class Workflow {
     private static final Map<String,List<String>> ACCESS=Map.of(
         "sales",List.of("lead","win","lose","closeOrder","reply","follow"),
-        "factory",List.of("plan","start","report","repair","fix","replace","product","publish","line","schedule","device","sample","component"),
+        "factory",List.of("plan","start","report","repair","fix","replace","product","publish","line","schedule","device","sample","component","assembly"),
         "warehouse",List.of("receive","ship","dispatch","sign","receiveRaw","issue"),"quality",List.of("inspect","scrap","rework"),
         "office",List.of("hire","leave","purchase","arrive","pay","transfer","buyMaterial"),
-        "manager",List.of("approve","deny","firstPass","firstDeny","collect","article","release","archive"));
+        "manager",List.of("approve","deny","firstPass","firstDeny","collect","processing","article","release","archive"));
     private final Ledger ledger;
     private final Planning planning;
     private final Fulfillment fulfillment;
@@ -99,6 +99,7 @@ class Workflow {
             case "product" -> planning.product(c,actor);
             case "publish" -> planning.publish(c);
             case "line","device" -> planning.resource(c,actor);
+            case "assembly" -> materials.assembly(c,actor);
             case "component" -> materials.component(c,actor);
             case "buyMaterial" -> materials.purchase(c,actor,approvals);
             case "receiveRaw" -> materials.receive(c);
@@ -108,6 +109,7 @@ class Workflow {
             case "dispatch" -> fulfillment.dispatch(c,actor);
             case "sign" -> ledger.resolve(ledger.lock(c.id(),"freight","运输中"),"已签收",c.note());
             case "closeOrder" -> fulfillment.close(c);
+            case "processing" -> Finance.processing(ledger,c,actor);
             case "collect","pay" -> fulfillment.settle(c,actor);
             case "hire" -> ledger.insert("employee",c.requiredTitle(),c.note(),0,BigDecimal.ZERO,"在职",null,actor);
             case "transfer" -> {

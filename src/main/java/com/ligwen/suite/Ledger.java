@@ -18,7 +18,7 @@ record Row(long id, String kind, String title, String detail, int qty, BigDecima
     }
 }
 record Event(String actor, String action, long recordId, OffsetDateTime at) {}
-record Dashboard(List<Row> records, Map<String,Long> metrics, List<Event> audit,List<MaterialBalance> materials) {}
+record Dashboard(List<Row> records, Map<String,Long> metrics, List<Event> audit,List<MaterialBalance> materials, Finance finance) {}
 
 @Repository
 class Ledger {
@@ -82,7 +82,7 @@ class Ledger {
         boolean supervisor = Set.of("admin","manager").contains(actor);
         var rows=db.query("""
             select * from document where ? or owner=? or (
-                kind not in ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact')
+                kind not in ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact','processing')
                 and (kind <> 'article' or status='已发布'))
                 or (kind='ticket' and ?='sales') or (kind='payment' and parent_id in
                     (select id from document where kind='purchase' and owner=?))
@@ -111,12 +111,12 @@ class Ledger {
         metrics.put("review",rows.stream().filter(r->r.status().equals("待复核")).count());
         metrics.put("receipts",count(rows,"receipt","已登记"));
         metrics.put("payments",count(rows,"payment","已登记"));
-        var materials=Materials.balances(rows);
+        var materials=Materials.balances(rows,new BillOfMaterials(db));
         metrics.put("missingCodes",materials.stream().filter(r->r.shortage()>0).count());
         metrics.put("awaitingIssue",count(rows,"work","待领料"));
         metrics.put("awaitingRaw",count(rows,"raw","待收料"));
         metrics.put("rework",sum(rows,"reject","已转返工"));
-        return new Dashboard(rows,metrics,events,materials);
+        return new Dashboard(rows,metrics,events,materials,supervisor?Finance.read(db,rows):null);
     }
     private static long count(List<Row> rows,String kind,String status) {
         return rows.stream().filter(r->kind.equals(r.kind()) && status.equals(r.status())).count();

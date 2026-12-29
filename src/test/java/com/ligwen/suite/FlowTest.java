@@ -319,6 +319,88 @@ class FlowTest {
         fulfill(run("factory","start",replacement.id(),0),1,1);
         run("sales","closeOrder",order.id(),0);
         assertThat(flow.dashboard("admin").metrics()).containsEntry("produced",12L).containsEntry("signed",10L).containsEntry("rework",1L);
+        assertThat(flow.dashboard("admin").finance().orders().getFirst().material()).isEqualByComparingTo("20");
+    }
+
+    Row attach(Row draft,Row child,int units) {
+        return command("factory","assembly",draft.id(),Long.toString(child.id()),"",units,"0");
+    }
+    @Test void nestedRecipesMergeSharedLeavesAndPinArchivedVersions() {
+        Row sub=command("factory","product",null,"轴套","装配",0,"0");
+        Row part=command("factory","component",sub.id(),"R1","密封圈",2,"0");
+        run("factory","publish",sub.id(),0);
+        Row kit=command("factory","product",null,"组件","组装",0,"0");
+        attach(kit,sub,3);
+        assertThatThrownBy(()->attach(kit,sub,1)).hasMessageContaining("重复");
+        run("factory","publish",kit.id(),0);
+        Row top=command("factory","product",null,"传动轴","组装",0,"0");
+        attach(top,kit,2);
+        command("factory","component",top.id(),"R1","密封圈",1,"0");
+        run("factory","publish",top.id(),0);
+        Row next=command("factory","product",null,"轴套","改版",0,"0");
+        assertThatThrownBy(()->attach(next,top,1)).hasMessageContaining("同名");
+        assertThatThrownBy(()->attach(next,kit,1000000)).hasMessageContaining("超过");
+        assertThat(db.queryForObject("select count(*) from bom_link",Integer.class)).isEqualTo(2);
+        run("factory","publish",next.id(),0);
+        Row order=run("sales","win",run("sales","lead",null,2).id(),0);
+        assertThat(stock("R1").shortage()).isEqualTo(26);
+        run("warehouse","receiveRaw",deliver(part,26).id(),0);
+        run("factory","plan",order.id(),0);
+        assertThat(stock("R1").reserved()).isEqualTo(26);
+        assertThat(first("allocation").qty()).isEqualTo(26);
+    }
+
+    @Test void materialCostsFollowIssueTimeAndLastIssueAbsorbsRounding() {
+        Row part=recipe("A",1);
+        run("warehouse","receiveRaw",deliver(part,3).id(),0);
+        for (int i=0;i<3;i++) {
+            Row order=run("sales","win",run("sales","lead",null,1).id(),0);
+            Row work=run("factory","plan",order.id(),0);
+            if (i==1) run("warehouse","receiveRaw",deliver(part,1).id(),0);
+            run("warehouse","issue",work.id(),0);
+            assertThat(flow.dashboard("manager").finance().orders().getFirst().material())
+                .isEqualByComparingTo(List.of("3.33","5.56","5.56").get(i));
+        }
+        assertThat(flow.dashboard("manager").finance().rawValue()).isEqualByComparingTo("5.55");
+        Row order=run("sales","win",run("sales","lead",null,1).id(),0);
+        run("warehouse","issue",run("factory","plan",order.id(),0).id(),0);
+        Finance f=flow.dashboard("manager").finance();
+        assertThat(f.orders().getFirst().material()).isEqualByComparingTo("5.55");
+        assertThat(f.rawValue()).isZero();
+        assertThat(f.orders().getLast().material()).isEqualByComparingTo("3.33");
+    }
+
+    @Test void financeSeparatesAccrualsFromCashAndRestrictsVisibility() {
+        Row part=recipe("SL",1);
+        Row raw=deliver(part,10);
+        command("office","pay",raw.parentId(),"","付款",0,"6");
+        run("warehouse","receiveRaw",raw.id(),0);
+        Row order=run("sales","win",run("sales","lead",null,4).id(),0);
+        Row work=run("factory","plan",order.id(),0);
+        assertThatThrownBy(()->run("manager","processing",work.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("warehouse","issue",work.id(),0);
+        fulfill(run("factory","start",work.id(),0),4,4);
+        assertThatThrownBy(()->run("factory","processing",work.id(),0)).isInstanceOf(ResponseStatusException.class);
+        command("manager","processing",work.id(),"","装配",0,"2.25");
+        assertThatThrownBy(()->run("manager","processing",work.id(),0)).hasMessageContaining("已登记");
+        assertThat(flow.dashboard("admin").finance().orders().getFirst().gross()).isNull();
+        run("sales","closeOrder",order.id(),0);
+        assertThatThrownBy(()->run("admin","processing",work.id(),0)).isInstanceOf(ResponseStatusException.class);
+        command("manager","collect",order.id(),"","回款",0,"7");
+        Finance f=flow.dashboard("manager").finance();
+        assertThat(f.payable()).isEqualByComparingTo("4");
+        assertThat(f.receivable()).isEqualByComparingTo("3");
+        assertThat(f.cashChange()).isEqualByComparingTo("1");
+        assertThat(f.orders().getFirst().gross()).isEqualByComparingTo("3.75");
+        assertThat(f.entries()).hasSize(8);
+        assertThat(f.accounts().stream().map(Finance.Account::net).reduce(BigDecimal.ZERO,BigDecimal::add)).isZero();
+        assertThat(api.ask(()->"manager",new SuiteApi.Question("毛利情况")).answer()).contains("3.75");
+        for (String actor:List.of("sales","warehouse","viewer","factory","office","quality")) {
+            Dashboard info=flow.dashboard(actor);
+            assertThat(info.finance()).isNull();
+            assertThat(info.records()).noneMatch(r->r.kind().equals("processing"));
+            assertThat(api.ask(()->actor,new SuiteApi.Question("毛利情况")).answer()).contains("仅经理");
+        }
     }
 
     @Test void sessionAndAuthorization() throws Exception {

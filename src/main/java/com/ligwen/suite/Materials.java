@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 record MaterialBalance(String code,long demand,long onHand,long reserved,long available,long shortage) {}
 
-/** Whole units, single-level recipes. A material code is shared across product revisions. */
+/** Whole units; subassemblies consume leaf materials from the same stock pool. */
 @Component
 class Materials {
     private final Ledger ledger;
@@ -21,6 +21,22 @@ class Materials {
         if (ledger.children(draft.id(),"component").stream().anyMatch(r->code.equals(r.title())))
             throw Command.invalid("同一版本不能重复添加物料编码");
         return ledger.insert("component",code,c.note(),c.units(1,1000000),BigDecimal.ZERO,"草稿用料",draft.id(),actor);
+    }
+
+    Row assembly(Command c,String actor) {
+        ledger.serialize("product");
+        Row draft=ledger.lock(c.id(),"product","草稿");
+        long id;
+        try { id=Long.parseLong(c.requiredTitle()); }
+        catch (NumberFormatException e) { throw Command.invalid("请选择已发布子件版本"); }
+        Row child=ledger.lock(id,"product","已发布");
+        if (ledger.children(draft.id(),"assembly").stream().anyMatch(r->child.title().equals(r.title())))
+            throw Command.invalid("同一版本不能重复引用同名子件");
+        Row line=ledger.insert("assembly",child.title(),"固定版本 #"+id+" · V"+child.qty(),c.units(1,1000000),
+            BigDecimal.ZERO,"草稿用料",draft.id(),actor);
+        db.update("insert into bom_link(assembly_id,revision_id) values(?,?)",line.id(),id);
+        new BillOfMaterials(db).parts(draft.id()); // Reject cycles and excessive quantities before saving.
+        return line;
     }
 
     Row purchase(Command c,String actor,Approvals approvals) {
@@ -58,19 +74,20 @@ class Materials {
     // Both manual and automatic plans must claim complete kits before committing the work order.
     Row reserve(Row work,Long revision,Long reject,boolean rework,String actor) {
         if (revision==null) return work;
-        var parts=ledger.children(revision,"component");
+        var parts=new BillOfMaterials(db).parts(revision);
         if (parts.isEmpty()) return work;
         db.update("insert into work_recipe(work_id,product_id,source_reject) values(?,?,?)",work.id(),revision,reject);
         if (rework) return work; // Rework reuses the rejected pieces, not a new kit.
         ledger.serialize("materials");
-        for (Row part:parts) {
-            long required=(long)work.qty()*part.qty();
+        for (var part:parts.entrySet()) {
+            String code=part.getKey();
+            long required=(long)work.qty()*part.getValue();
             if (required>Integer.MAX_VALUE) throw Command.invalid("单项用料数量过大，请拆分订单");
             long available=db.queryForObject("""
                 select coalesce(sum(case when kind='raw' then qty else -qty end),0) from document
-                where title=? and ((kind='raw' and status='已收料') or kind='allocation')""",Long.class,part.title());
-            if (available<required) throw Command.invalid(part.title()+" 需 "+required+"，可用 "+available+"，缺 "+(required-available)+"。请先收料");
-            ledger.insert("allocation",part.title(),"工单 #"+work.id()+" · 产品版本 #"+revision,(int)required,
+                where title=? and ((kind='raw' and status='已收料') or kind='allocation')""",Long.class,code);
+            if (available<required) throw Command.invalid(code+" 需 "+required+"，可用 "+available+"，缺 "+(required-available)+"。请先收料");
+            ledger.insert("allocation",code,"工单 #"+work.id()+" · 产品版本 #"+revision,(int)required,
                 BigDecimal.ZERO,"已预留",work.id(),actor);
         }
         return ledger.move(work,"待领料");
@@ -96,18 +113,16 @@ class Materials {
         }
     }
 
-    static List<MaterialBalance> balances(List<Row> rows) {
+    static List<MaterialBalance> balances(List<Row> rows,BillOfMaterials bom) {
         var demand=new HashMap<String,Long>();
-        var versions=new HashMap<Long,String>();
         for (Row row:rows) {
             if (row.kind().equals("order") && row.status().equals("待排产")) demand.merge(row.detail(),(long)row.qty(),Long::sum);
-            if (row.kind().equals("product") && row.status().equals("已发布")) versions.put(row.id(),row.title());
         }
         var inventory=new TreeMap<String,Totals>();
         for (Row row:rows) {
-            if (row.kind().equals("component") && versions.containsKey(row.parentId())) {
-                var item=inventory.computeIfAbsent(row.title(),k->new Totals());
-                item.demand+=demand.getOrDefault(versions.get(row.parentId()),0L)*row.qty();
+            if (row.kind().equals("product") && row.status().equals("已发布")) {
+                long units=demand.getOrDefault(row.title(),0L);
+                bom.parts(row.id()).forEach((code,qty)->inventory.computeIfAbsent(code,k->new Totals()).demand+=units*qty);
             } else if (row.kind().equals("raw") && row.status().equals("已收料")) {
                 inventory.computeIfAbsent(row.title(),k->new Totals()).received+=row.qty();
             } else if (row.kind().equals("allocation")) {

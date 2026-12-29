@@ -26,7 +26,8 @@ class Planning {
             if (old.qty()>=draft.qty()) throw Command.invalid("已有更新版本发布，请创建新版本");
             ledger.move(old,"已归档");
         }
-        for (Row part:ledger.children(draft.id(),"component")) ledger.move(part,"已启用");
+        for (String kind:java.util.List.of("component","assembly"))
+            for (Row part:ledger.children(draft.id(),kind)) ledger.move(part,"已启用");
         return ledger.move(draft,"已发布");
     }
 
