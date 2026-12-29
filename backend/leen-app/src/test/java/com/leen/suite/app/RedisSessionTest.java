@@ -16,7 +16,6 @@ import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** 仅由 CI 的专用 Redis 服务启用。随机前缀，退出只删除本次会话，不清库。 */
-@EnabledIfEnvironmentVariable(named = "TEST_REDIS", matches = "true")
 @ActiveProfiles("redis")
 @SpringBootTest(
     properties = {
@@ -38,6 +37,18 @@ class RedisSessionTest {
     }
 
     @Test
+    void redisKeepsCommonSettingsWithoutOpeningAConnection(
+        @Autowired org.springframework.core.env.Environment environment,
+        @Autowired org.springframework.session.SessionRepository<?> sessions
+    ) {
+        assertThat(environment.getProperty("spring.ai.model.audio.speech")).isEqualTo("none");
+        assertThat(environment.getProperty("server.servlet.session.cookie.same-site")).isEqualTo("strict");
+        assertThat(environment.getProperty("spring.data.redis.timeout")).isEqualTo("2s");
+        assertThat(sessions).isInstanceOf(org.springframework.session.data.redis.RedisSessionRepository.class);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "TEST_REDIS", matches = "true")
     void loginPersistsAnExpiringSessionAndLogoutRevokesIt(
         @Autowired MockMvc mvc,
         @Autowired StringRedisTemplate redis,
