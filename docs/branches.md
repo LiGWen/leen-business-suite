@@ -3,9 +3,9 @@
 [所有分支](https://github.com/LiGWen/leen-business-suite/branches/all) · [版本标签](https://github.com/LiGWen/leen-business-suite/tags) · [自动验证](https://github.com/LiGWen/leen-business-suite/actions/workflows/verify.yml)
 
 - `main`：稳定入口，适合直接演练最新课程。`develop`：下一版本的集成分支。两者在版本刚发布时可以指向同一个提交。
-- `feature/0.6-modular-monolith`：本次 Maven 多模块、Vue 业务域拆分与架构测试。`feature/0.5-organization-access` 保留部门、个人账号和权限的开发历史。`feature/0.4-finance-bom` 保留多级物料清单与财务开发历史。后续功能从 `develop` 新建独立的 `feature/主题`，避免在维护分支混入其他版本的新功能。
-- [release/0.1](https://github.com/LiGWen/leen-business-suite/tree/release/0.1) 对应 10 个基础模块；[release/0.2](https://github.com/LiGWen/leen-business-suite/tree/release/0.2) 扩展到 18 个；[release/0.3](https://github.com/LiGWen/leen-business-suite/tree/release/0.3) 加入物料需求计划和返工；[release/0.4](https://github.com/LiGWen/leen-business-suite/tree/release/0.4) 加入多级清单与成本核算；[release/0.5](https://github.com/LiGWen/leen-business-suite/tree/release/0.5) 加入部门、个人账号、岗位授权与源码阅读指南；[release/0.6](https://github.com/LiGWen/leen-business-suite/tree/release/0.6) 引入模块化工程与依赖检查。维护分支可接收对应版本修复，不代表承诺长期支持。
-- `v0.1.0`、`v0.2.0`、`v0.3.0`、`v0.4.0`、`v0.5.0`、`v0.6.0`：带注释的发布标签，用于复现发布当时的源码、手册和实录。修复后新增补丁标签，例如 `v0.3.1`，不移动原有标签。
+- `feature/0.7-domain-model`：客户关系分层、业务专表、库存流水与升级验证。`feature/0.6-modular-monolith`： Maven 多模块、Vue 业务域拆分与架构测试。`feature/0.5-organization-access` 保留部门、个人账号和权限的开发历史。`feature/0.4-finance-bom` 保留多级物料清单与财务开发历史。后续功能从 `develop` 新建独立的 `feature/主题`，避免在维护分支混入其他版本的新功能。
+- [release/0.1](https://github.com/LiGWen/leen-business-suite/tree/release/0.1) 对应 10 个基础模块；[release/0.2](https://github.com/LiGWen/leen-business-suite/tree/release/0.2) 扩展到 18 个；[release/0.3](https://github.com/LiGWen/leen-business-suite/tree/release/0.3) 加入物料需求计划和返工；[release/0.4](https://github.com/LiGWen/leen-business-suite/tree/release/0.4) 加入多级清单与成本核算；[release/0.5](https://github.com/LiGWen/leen-business-suite/tree/release/0.5) 加入部门、个人账号、岗位授权与源码阅读指南；[release/0.6](https://github.com/LiGWen/leen-business-suite/tree/release/0.6) 引入模块化工程与依赖检查；[release/0.7](https://github.com/LiGWen/leen-business-suite/tree/release/0.7) 加入客户档案、销售订单与工单专表、库存流水。维护分支可接收对应版本修复，不代表承诺长期支持。
+- `v0.1.0`、`v0.2.0`、`v0.3.0`、`v0.4.0`、`v0.5.0`、`v0.6.0`、`v0.7.0`：带注释的发布标签，用于复现发布当时的源码、手册和实录。修复后新增补丁标签，例如 `v0.3.1`，不移动原有标签。
 
 ## 使用示例
 

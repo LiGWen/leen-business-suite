@@ -1,5 +1,6 @@
 import { checkLoginForm, directoryCourse } from './directory.mjs'
 import { financeCourse } from './finance.mjs'
+import { ledgerCourse } from './ledgers.mjs'
 import { materialsCourse } from './materials.mjs'
 import { chromium } from 'playwright'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
@@ -25,7 +26,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'backend/leen-app/target/leen-suite-0.6.0.jar',
+    'backend/leen-app/target/leen-suite-0.7.0.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',
@@ -135,6 +136,8 @@ try {
             'fin-cost',
             'fin-books',
             'iam-directory',
+            'crm-customers',
+            'wms-movements',
           ].includes(slug)
         ) {
           await page.evaluate(() => document.getElementById('guide-caption')?.remove())
@@ -342,7 +345,8 @@ try {
   const onlyMaterials = process.argv.includes('--materials')
   const onlyFinance = process.argv.includes('--finance')
   const onlyDirectory = process.argv.includes('--directory')
-  const all = !onlyMaterials && !onlyFinance && !onlyDirectory
+  const onlyLedgers = process.argv.includes('--ledgers')
+  const all = !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers
   if (all) await baseCourse()
   if (all || onlyMaterials) await materialsCourse(chapter)
   if (all || onlyFinance) await financeCourse(chapter)
@@ -350,6 +354,7 @@ try {
     if (smoke) await checkLoginForm(browser, origin, password)
     await directoryCourse(chapter, origin, personalPassword)
   }
+  if (all || onlyLedgers) await ledgerCourse(chapter)
   let srm = false
   for (const [name, path] of files) {
     const slug = name === 'srm' && srm ? 'srm-arrival' : name

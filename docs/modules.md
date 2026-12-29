@@ -13,12 +13,12 @@
 
 在仓库根运行 `mvn -B -ntp -pl :leen-crm -am test`。`-pl` 指定客户关系模块，`-am` 同时构建其工程内依赖。观察 Maven 最后的 Reactor Summary：只出现父工程、`leen-kernel` 和 `leen-crm`。这次不启动其他业务域，不连接业务数据库。
 
-打开 [SalesTest](../backend/leen-crm/src/test/java/com/ligwen/suite/crm/SalesTest.java)，调试成交用例。请求里即使填了不同的产品和价格，成交后的订单仍应复制锁定商机上的原始值。测试用模拟的 [Ledger](../backend/leen-kernel/src/main/java/com/ligwen/suite/kernel/Ledger.java) 观察写入内容；行锁、数据库事务与跨域协作用完整构建验证。
+打开 [SalesTest](../backend/leen-crm/src/test/java/com/ligwen/suite/crm/application/SalesTest.java)，调试成交用例。测试用模拟的 [SalesRepository](../backend/leen-crm/src/main/java/com/ligwen/suite/crm/repository/SalesRepository.java) 检查调用顺序：先锁定原商机，再标记成交，最后只用商机编号和实际经办人生成订单。实际报价复制、行锁、数据库事务与跨域协作用完整构建验证。
 
 ## 3. 从界面跟到业务方法
 
 1. 用 `sales` 创建一笔商机，产品「传动轴」、20 件、总额 500 元。打开 [CRM 的 feature.ts](../web/src/features/crm/feature.ts) 找 `win`，确认按钮只出现在「跟进中」的商机。工作台在 [catalog.ts](../web/src/app/catalog.ts) 组装各域并筛选当前岗位的操作。
-2. 在 [Workflow.execute](../backend/leen-app/src/main/java/com/ligwen/suite/app/Workflow.java) 和 [Sales.update](../backend/leen-crm/src/main/java/com/ligwen/suite/crm/Sales.java) 设断点，点「确认成交」。前者负责授权、事务、审计和脱敏；后者锁定商机、检查经办人并生成待排产订单。动作与方法的对应关系在 `Sales.register`，启动时由 [ActionRegistry](../backend/leen-app/src/main/java/com/ligwen/suite/app/ActionRegistry.java) 收集。
+2. 在 [Workflow.execute](../backend/leen-app/src/main/java/com/ligwen/suite/app/Workflow.java) 和 [Sales.update](../backend/leen-crm/src/main/java/com/ligwen/suite/crm/application/Sales.java) 设断点，点「确认成交」。前者负责授权、事务、审计和脱敏；后者锁定商机、检查经办人并生成待排产订单。动作与方法的对应关系在 `Sales.register`，启动时由 [ActionRegistry](../backend/leen-app/src/main/java/com/ligwen/suite/app/ActionRegistry.java) 收集。
 3. 换 `factory` 打开生产执行。销售模块不直接调用制造模块，而是留下「待排产」订单。手工排产进入 [Planning.schedule](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/Planning.java)。开工后报 12 件、再报 8 件，观察 [Production](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/Production.java) 如何按工单余额拆成两个检验批。两个请求并发时的判定见[源码阅读指南](code-tour.md)。
 4. 从 [DashboardQuery](../backend/leen-reporting/src/main/java/com/ligwen/suite/reporting/DashboardQuery.java) 看刷新后的工作台。先过滤可见记录，再计算经营指标、用料和管理核算。只读快照和写事务分开，模型调用不会占用这次读事务。
 
@@ -33,7 +33,7 @@
 
 ## 5. 练习：增加一个写动作时改哪些地方？
 
-以给商机增加「暂缓跟进」为练习，当前演示未提供这个动作。先约定哪些岗位能办、是否必须本人、允许从什么状态进入、如何恢复以及重复提交的结果。先写测试，再在 CRM 域注册动作和实现状态变化；在 `AccessPolicy` 配置授权，在 CRM 前端定义按钮和表单。无需改全局分发逻辑。若新增表或字段，在 `leen-app` 新建下一份 Flyway 脚本，不改已有 V1–V5。
+以给商机增加「暂缓跟进」为练习，当前演示未提供这个动作。先约定哪些岗位能办、是否必须本人、允许从什么状态进入、如何恢复以及重复提交的结果。先写测试，再在 CRM 域注册动作和实现状态变化；在 `AccessPolicy` 配置授权，在 CRM 前端定义按钮和表单。无需改全局分发逻辑。若新增表或字段，在 `leen-app` 新建下一份 Flyway 脚本，不改已有 V1–V7。跟着[第八课](ledgers.md)看如何把客户、商机和跟进拆成独立表，并约束 CRM 模块内部的依赖方向。
 
 提交前运行 `npm --prefix web run build`、`mvn -B clean verify`，再按[运行手册](operations.md)做浏览器回归。
 

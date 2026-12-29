@@ -2,7 +2,9 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.6.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 60 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.7.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 64 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+
+**本版新增：[第八课：客户档案与库存流水](docs/ledgers.md)**。同一客户跟进两次，合同额会不会算两遍？排产预留会不会提前扣库存？用一张订单核对从销售到发货的每个数量。
 
 **开发入口：[模块开发指南](docs/modules.md) · [后端 10 个 Maven 模块](backend/) · [前端 8 个业务域](web/src/features/)**。打开根 `pom.xml` 即可导入全部工程。各业务域按职责拆分，仍然部署一个应用。
 
@@ -20,7 +22,7 @@
 
 需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
 
-Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1–v0.5 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
+Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1–v0.6 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
 
 macOS / Linux，在 Bash 中执行：
 
@@ -28,7 +30,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar backend/leen-app/target/leen-suite-0.6.0.jar
+java -jar backend/leen-app/target/leen-suite-0.7.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
@@ -104,6 +106,20 @@ java -jar backend/leen-app/target/leen-suite-0.6.0.jar
 3. `admin` [停用账号并核对管理日志](docs/videos/iam-access.mp4)。原窗口下次访问受保护接口时需重新登录；重新启用后历史单据保留。部门只标记组织归属，不做部门数据隔离。
 
 ![组织与权限：部门、个人账号和登录记录](docs/iam-directory.png)
+
+## 第七课：独立调试模块
+
+用 [IDEA 导入与调试指南](docs/modules.md) 单独运行 `leen-crm` 的测试，再跟一次成交请求，了解模块边界与跨域事务。
+
+## 第八课：客户档案与库存流水
+
+本课可单独用新库完成。详见[操作手册与分层代码导读](docs/ledgers.md)。
+
+1. `sales` [同一客户建两笔商机](docs/videos/crm-customers.mp4)，跟进两次，只成交第一笔。客户档案应显示 1 张订单、合同额 800 元。
+2. `factory` [排产、开工、报工 10 件](docs/videos/mes-ledger.mp4)，`quality` [检验放行](docs/videos/qms-ledger.mp4)。放行不等于入库。
+3. `warehouse` [入库 10 件、发出 6 件](docs/videos/wms-movements.mp4)，按「定位销套」搜索库存流水。核对 +10、−6，点击发货单号追到订单。
+
+![按品名查询实物收发](docs/wms-movements.png)
 
 ## 技术栈和源码入口
 

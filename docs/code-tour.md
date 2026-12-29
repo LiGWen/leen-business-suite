@@ -24,7 +24,7 @@
 
 - [AccountLookup](../backend/leen-identity/src/main/java/com/ligwen/suite/identity/AccountLookup.java) 区分内置账号和个人账号。[AccountController](../backend/leen-identity/src/main/java/com/ligwen/suite/identity/AccountController.java) 登录后只返回界面所需字段。`role` 决定动作，`username` 标识经办人，`department` 只作归属展示。
 - [DirectoryPanel.vue](../web/src/features/identity/DirectoryPanel.vue) 提交个人账号变更，[DirectoryService](../backend/leen-identity/src/main/java/com/ligwen/suite/identity/DirectoryService.java) 用一条更新同时修改岗位、部门、状态和账号版本。旧会话持有旧版本，[SessionRevisionFilter](../backend/leen-identity/src/main/java/com/ligwen/suite/identity/SessionRevisionFilter.java) 在下次请求授权前使其失效。重新启用时版本也不会倒退。
-- [Sales](../backend/leen-crm/src/main/java/com/ligwen/suite/crm/Sales.java) 查原商机经办权，[Approvals](../backend/leen-operations/src/main/java/com/ligwen/suite/operations/Approvals.java) 按真实账号禁止自审。[DashboardQuery](../backend/leen-reporting/src/main/java/com/ligwen/suite/reporting/DashboardQuery.java) 对可见数据再做岗位与经办人过滤。对应测试见 [DirectoryTest](../backend/leen-app/src/test/java/com/ligwen/suite/app/DirectoryTest.java)。
+- [Sales](../backend/leen-crm/src/main/java/com/ligwen/suite/crm/application/Sales.java) 查原商机经办权，[Approvals](../backend/leen-operations/src/main/java/com/ligwen/suite/operations/Approvals.java) 按真实账号禁止自审。[DashboardQuery](../backend/leen-reporting/src/main/java/com/ligwen/suite/reporting/DashboardQuery.java) 对可见数据再做岗位与经办人过滤。对应测试见 [DirectoryTest](../backend/leen-app/src/test/java/com/ligwen/suite/app/DirectoryTest.java)。
 
 ## 4. 追一笔领料成本
 

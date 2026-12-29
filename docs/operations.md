@@ -6,7 +6,7 @@
 
 以报工为例：`report` 先锁定生产中的工单行，再汇总已报数，检查本次数量，最后增加检验批。并发请求在同一工单上排队。部分发货同理。该机制防止超量，但对新建、部分发货等动作并未提供跨请求幂等键；网络超时后先核对单据再重试。
 
-读操作按角色过滤。管理员与经理可读全部；其他人只能见自己创建的人员、费用、采购、商机，订单客户与金额仅销售和管理岗位可见。其他生产、库存和维修记录在组织内共享。当前按全量可见记录计算累计指标，分页在浏览器端；大量数据需要改为数据库聚合和服务端分页。应用只展示最近 100 条可见日志，原始记录仍保存在数据库。
+读操作按角色过滤。管理员与经理可读全部；其他人只能见自己创建的人员、费用、采购、商机，订单客户与金额仅销售和管理岗位可见。其他生产、库存和维修记录在组织内共享。工作台业务记录仍使用浏览器分页，客户档案和库存流水使用服务端分页。经营指标基于当前可见单据与组织共享的实物余额；大数据量下还需优化单据读取与聚合。应用只展示最近 100 条可见日志，原始记录仍保存在数据库。
 
 ## v0.2 扩展与升级
 
@@ -48,17 +48,23 @@
 
 从 v0.5 升级只改变工程和打包路径，V1–V5 脚本原样迁入 [leen-app](../backend/leen-app/src/main/resources/db/migration)，无新表。先停服务备份数据库，仍从仓库根启动，确认 data/ 指向原演示目录。部署时替换为下方新路径的可执行 JAR，不要把子模块的普通 JAR 单独部署。IDE 导入根 pom.xml，重新加载 Maven，主类为 com.ligwen.suite.Application。详见[模块开发指南](modules.md)。
 
+## v0.7 客户、工单与库存升级
+
+1. 从 v0.6 升级前停机备份。先在隔离副本上启动新 JAR，确认 Flyway 依次执行 [V6](../backend/leen-app/src/main/resources/db/migration/V6__domain_records.sql) 和 [V7](../backend/leen-app/src/main/resources/db/migration/V7__inventory_movements.sql)。只在确认迁移完成后开放写入。不要同时运行两个版本。
+2. 旧单号、状态、父单和账号不变。抽查同名不同销售的客户、旧报价及工单数量；用[第八课](ledgers.md)的核对方法检查收发流水和原料预留。外部报表若直接查 `document`，需切到 `document_read`；新商机、跟进、订单和工单不再双写旧业务字段。回退时用升级前备份配套旧 JAR，先处理切换后产生的新数据。
+3. 客户档案与库存流水采用服务端分页，其他工作台记录仍在浏览器分页。`GET /api/me` 的 `ledgers` 表示可查询的台账。`GET /api/crm/customers?keyword=海岚&page=1` 按客户名搜索；`GET /api/wms/movements?keyword=SEAL&page=1` 按物料编码或品名搜索。每页最多 10 行，返回 `records` 和是否还有下一页 `more`。关键词最多 120 字，页码 1–1000000，按字面子串匹配，不区分英文大小写。接口独立检查会话权限。
+
 ## 开发与测试
 
 - 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
 
-- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.6.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.6.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.7.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.7.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
-- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V5，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。此测试不接触本地 `data/`。
+- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V7，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
 - `node tools/check-guides.mjs` 检查文档相对链接和视频索引。安装 tools 依赖后，加 `--decode` 可用 FFmpeg 逐个完整解码视频。
-- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance` 或 `--directory` 可分别只演练第四、五、六课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
+- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory` 或 `--ledgers` 可分别只演练第四、五、六、八课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
 
 ## 服务端接口
 
