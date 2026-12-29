@@ -2,6 +2,8 @@
 import { Layers3, LogOut, RefreshCw, Plus, ChevronRight, Sparkles } from 'lucide-vue-next'
 import ActionDialog from './ActionDialog.vue'
 import RecordTable from './RecordTable.vue'
+import CustomerPanel from '../features/crm/CustomerPanel.vue'
+import MovementPanel from '../features/manufacturing/MovementPanel.vue'
 import DirectoryPanel from '../features/identity/DirectoryPanel.vue'
 import LoginForm from '../features/identity/LoginForm.vue'
 import FinancePanel from '../features/finance/FinancePanel.vue'
@@ -63,7 +65,7 @@ const {
           </button>
         </template>
       </nav>
-      <div class="foot">LEEN SUITE　/　0.6</div>
+      <div class="foot">LEEN SUITE　/　0.7</div>
     </aside>
     <main>
       <header>
@@ -131,6 +133,17 @@ const {
               <strong>{{ rows.filter((row) => row.status === '在职').length }}</strong>
             </article>
           </section>
+          <CustomerPanel
+            v-if="key === 'crm' && user.ledgers.includes('customers')"
+            :api="api"
+            :refresh-on="data"
+          />
+          <MovementPanel
+            v-if="key === 'wms' && user.ledgers.includes('movements')"
+            :api="api"
+            :refresh-on="data"
+            @trace="open('trace', index.find($event))"
+          />
           <MaterialPanel
             v-if="key === 'mrp' || (['aps', 'wms', 'erp'].includes(key) && data.materials.length)"
             :key="key"

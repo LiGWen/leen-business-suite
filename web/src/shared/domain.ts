@@ -53,6 +53,7 @@ export type User = {
   department: string | null
   actions: string[]
   modules: string[]
+  ledgers: string[]
 }
 
 export const roles: Record<string, string> = {
