@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.leen.suite.manufacturing.domain.MovementType;
+import com.leen.suite.persistence.QueryWindow;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -25,7 +26,6 @@ interface StockMapper extends BaseMapper<StockMapper.MovementEntity> {
     List<StockLedger.Balance> balances();
     List<StockLedger.Movement> recent(
         @Param("keyword") String keyword,
-        @Param("offset") int offset,
-        @Param("limit") int limit
+        @Param("page") QueryWindow<StockLedger.Movement> page
     );
 }

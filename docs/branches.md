@@ -3,7 +3,8 @@
 在本地运行 `git branch -a`、`git tag -n` 查看分支与标签。自动验证见[构建流程](../.github/workflows/verify.yml)。
 
 - `main`：稳定入口，适合直接演练最新课程。`develop`：下一版本的集成分支。两者在版本刚发布时可以指向同一个提交。
-- `feature/0.9-mybatis-plus`：将所有业务模块的运行时数据库访问切换到 MyBatis-Plus，参见[持久层规范](persistence.md)。
+- `feature/0.10-persistence-guards`：部门变更、审计和分页插件，`release/0.10` 对应 `v0.10.0`。
+- `feature/0.9-mybatis-plus`（`release/0.9`、`v0.9.0`）：将所有业务模块的运行时数据库访问切换到 MyBatis-Plus，参见[持久层规范](persistence.md)。
 - `feature/0.8-foundation` 负责框架、数据库注释、请求对象、操作日志及可选 Redis 会话；`release/0.8` 对应 `v0.8.0`。每次变更请同步维护[发展记录](../CHANGELOG.md)，升级与回退见[运行手册](operations.md)。
 - `feature/0.7-domain-model`：客户关系分层、业务专表、库存流水与升级验证。`feature/0.6-modular-monolith`： Maven 多模块、Vue 业务域拆分与架构测试。`feature/0.5-organization-access` 保留部门、个人账号和权限的开发历史。`feature/0.4-finance-bom` 保留多级物料清单与财务开发历史。后续功能从 `develop` 新建独立的 `feature/主题`，避免在维护分支混入其他版本的新功能。
 - `release/0.1` 对应 10 个基础模块；`release/0.2` 扩展到 18 个；`release/0.3` 加入物料需求计划和返工；`release/0.4` 加入多级清单与成本核算；`release/0.5` 加入部门、个人账号、岗位授权与源码阅读指南；`release/0.6` 引入模块化工程与依赖检查；`release/0.7` 加入客户档案、销售订单与工单专表、库存流水。维护分支可接收对应版本修复，不代表承诺长期支持。

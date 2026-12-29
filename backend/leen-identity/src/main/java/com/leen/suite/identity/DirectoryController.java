@@ -30,6 +30,27 @@ class DirectoryController {
         return new Result(true);
     }
 
+    @Operation("department.rename")
+    @PutMapping("/departments/{id}")
+    public Result rename(@PathVariable long id, @Valid @RequestBody RenameDepartment input) {
+        directory.rename(id, input);
+        return new Result(true);
+    }
+
+    @Operation("department.archive")
+    @PostMapping("/departments/{id}/archive")
+    public Result archive(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
+        directory.archive(id, input.version());
+        return new Result(true);
+    }
+
+    @Operation("department.restore")
+    @PostMapping("/departments/{id}/restore")
+    public Result restore(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
+        directory.restore(id, input.version());
+        return new Result(true);
+    }
+
     @Operation("account.create")
     @PostMapping("/users")
     public Result create(@Valid @RequestBody NewUser input) {

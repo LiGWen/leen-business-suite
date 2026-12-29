@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.identity.DepartmentMapper">
+  <!-- 普通查询由 TableLogic 过滤；只有管理员恢复列表需要读到归档行。 -->
+  <select id="archivedDepartments" resultType="com.leen.suite.identity.DepartmentEntity">
+    SELECT id, name, version, created_by, created_at, updated_by, updated_at
+    FROM department WHERE archived = TRUE ORDER BY id
+  </select>
+  <select id="lockActive" resultType="long">
+    SELECT id FROM department WHERE id = #{id} AND archived = FALSE FOR UPDATE
+  </select>
+  <update id="changeArchiveState">
+    UPDATE department SET archived = #{archived}, version = version + 1,
+      updated_by = #{et.updatedBy}, updated_at = #{et.updatedAt}
+    WHERE id = #{et.id} AND version = #{expected} AND archived &lt;&gt; #{archived}
+  </update>
+</mapper>

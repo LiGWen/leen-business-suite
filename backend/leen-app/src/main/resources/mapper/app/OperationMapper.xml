@@ -9,6 +9,6 @@
          OR POSITION(LOWER(#{keyword}) IN LOWER(actor)) > 0
          OR POSITION(LOWER(#{keyword}) IN LOWER(request_id)) > 0
     </if>
-    ORDER BY happened_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
+    ORDER BY happened_at DESC, id DESC
   </select>
 </mapper>

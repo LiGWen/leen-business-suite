@@ -3,19 +3,18 @@ import { computed, onMounted, ref } from 'vue'
 import type { RequestApi } from '../../shared/api'
 import { roles } from '../../shared/domain'
 import { time } from '../../shared/records'
+import DepartmentPanel, { type Department } from './DepartmentPanel.vue'
 import OperationPanel from './OperationPanel.vue'
-
-type Department = { id: number; name: string }
 type Member = { username: string; departmentId: number; role: string; enabled: boolean }
 type Directory = {
   departments: Department[]
+  archivedDepartments: Department[]
   users: Member[]
   logins: { username: string; event: string; at: string }[]
 }
 const props = defineProps<{ api: RequestApi }>()
-const directory = ref<Directory>({ departments: [], users: [], logins: [] })
+const directory = ref<Directory>({ departments: [], archivedDepartments: [], users: [], logins: [] })
 const assignments = Object.entries(roles).filter(([key]) => key !== 'admin')
-const department = ref('')
 const create = ref(false)
 const draft = ref<Member>()
 const password = ref('')
@@ -53,13 +52,9 @@ async function run(task: () => Promise<void>) {
     busy.value = false
   }
 }
-function addDepartment() {
-  run(async () => {
-    await props.api('admin/departments', { name: department.value })
-    department.value = ''
-    notice.value = '部门已创建'
-    await refresh()
-  })
+async function departmentSaved(message: string) {
+  notice.value = message
+  await refresh()
 }
 function save() {
   const member = draft.value
@@ -85,27 +80,14 @@ defineExpose({ reload: () => run(refresh) })
   <div class="directory">
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="note" role="status">{{ notice }}</p>
-    <section class="panel info">
-      <h2>
-        部门
-        <small>{{ directory.departments.length }}</small>
-      </h2>
-      <form @submit.prevent="addDepartment" class="controls">
-        <input
-          required
-          name="department"
-          v-model.trim="department"
-          placeholder="部门名称"
-          aria-label="部门名称"
-          maxlength="80"
-        />
-        <button data-add-department type="submit" :disabled="busy || !department">新增部门</button>
-      </form>
-      <p>
-        <span class="badge" v-for="item in directory.departments" :key="item.id">{{ item.name }}</span>
-      </p>
-      <p>部门只标记组织归属；人事档案与登录账号分别管理。</p>
-    </section>
+    <DepartmentPanel
+      :api="api"
+      :active="directory.departments"
+      :archived="directory.archivedDepartments"
+      :busy="busy"
+      :run="run"
+      :saved="departmentSaved"
+    />
     <section class="panel">
       <div class="toolbar">
         <h2>
@@ -240,15 +222,6 @@ defineExpose({ reload: () => run(refresh) })
 }
 .directory > p {
   margin-bottom: 16px;
-}
-.info .controls {
-  justify-content: flex-start;
-  margin-top: 12px;
-}
-.badge {
-  display: inline-block;
-  margin: 3px 6px 0 0;
-  overflow-wrap: anywhere;
 }
 .editor {
   display: flex;

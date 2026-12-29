@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.leen.suite.crm.infrastructure.CustomerMapper">
   <!-- 分别汇总跟进、合同再联表，避免合同金额按跟进次数重复累计。 -->
-  <select id="search" resultType="com.leen.suite.crm.domain.CustomerSummary">
+  <select id="summaries" resultType="com.leen.suite.crm.domain.CustomerSummary">
     SELECT c.id, c.customer_name, c.account_owner, COALESCE(p.total,0) AS opportunities,
            COALESCE(p.active,0) AS active, COALESCE(f.contacts,0) AS follow_ups,
            COALESCE(s.orders,0) AS orders, COALESCE(s.amount,0) AS contract_amount
@@ -17,6 +17,6 @@
       <if test="!supervisor">c.account_owner = #{actor}</if>
       <if test="keyword != ''">AND POSITION(LOWER(#{keyword}) IN LOWER(c.customer_name)) > 0</if>
     </where>
-    ORDER BY c.id DESC LIMIT #{limit} OFFSET #{offset}
+    ORDER BY c.id DESC
   </select>
 </mapper>

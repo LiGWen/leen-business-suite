@@ -2,6 +2,7 @@ package com.leen.suite.manufacturing.repository;
 
 import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.domain.MovementType;
+import com.leen.suite.persistence.QueryWindow;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.stereotype.Repository;
@@ -45,6 +46,6 @@ public class StockLedger {
     }
 
     public List<Movement> recent(String keyword, int offset, int limit) {
-        return stock.recent(keyword, offset, limit);
+        return stock.recent(keyword, new QueryWindow<>(offset, limit));
     }
 }

@@ -111,6 +111,25 @@ class FlowTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void rejectsUnconditionalMapperWrites(@Autowired org.mybatis.spring.SqlSessionTemplate session) {
+        // 只在上述隔离测试库、回滚事务中通过真实 MyBatis 拦截链验证。
+        String mapper = "com.leen.suite.app.persistence.DocumentMapper.";
+        var change = com.baomidou.mybatisplus.core.toolkit.Wrappers.update().set("status", "不应执行");
+        assertThatThrownBy(() -> session.update(mapper + "update", java.util.Map.of("ew", change)))
+            .hasRootCauseInstanceOf(com.baomidou.mybatisplus.core.exceptions.MybatisPlusException.class)
+            .hasStackTraceContaining("Prohibition of table update operation");
+        assertThatThrownBy(() ->
+            session.delete(
+                mapper + "delete",
+                java.util.Map.of("ew", com.baomidou.mybatisplus.core.toolkit.Wrappers.emptyWrapper())
+            )
+        )
+            .hasRootCauseInstanceOf(com.baomidou.mybatisplus.core.exceptions.MybatisPlusException.class)
+            .hasStackTraceContaining("Prohibition of full table deletion");
+    }
+
+    @Test
     void allCustomMapperMethodsAreBound(@Autowired org.apache.ibatis.session.SqlSessionFactory factory) {
         var config = factory.getConfiguration();
         assertThat(config.getLocalCacheScope()).isEqualTo(org.apache.ibatis.session.LocalCacheScope.STATEMENT);
@@ -175,6 +194,9 @@ class FlowTest {
         assertThat(ledger.recent("", 0, 10))
             .extracting(m -> m.delta())
             .containsExactly(-3, 4, -8, 10);
+        assertThat(ledger.recent("", 1, 2))
+            .extracting(m -> m.delta())
+            .containsExactly(4, -8);
         assertThat(ledger.recent("", 0, 10)).allMatch(m -> "warehouse".equals(m.actor()) && m.at() != null);
         assertThat(ledger.availableRaw(lot.title())).isEqualTo(2);
         assertThat(stock("AX-07").onHand()).isEqualTo(2);

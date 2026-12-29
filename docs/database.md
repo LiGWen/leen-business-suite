@@ -1,6 +1,6 @@
 # 数据库字典与迁移规范
 
-迁移唯一入口为 [leen-app 的 Flyway 目录](../backend/leen-app/src/main/resources/db/migration/)。默认 H2 使用 PostgreSQL 兼容模式；持续集成另用 PostgreSQL 17。v0.9 有 17 张应用表、76 个字段和 2 个查询视图，不含 Flyway 自管历史表。完整逐列中文定义见 [V8](../backend/leen-app/src/main/resources/db/migration/V8__schema_comments.sql) 和 [V9](../backend/leen-app/src/main/resources/db/migration/V9__operation_log.sql)，类型、外键及约束见每一版原始建表脚本。
+迁移唯一入口为 [leen-app 的 Flyway 目录](../backend/leen-app/src/main/resources/db/migration/)。默认 H2 使用 PostgreSQL 兼容模式；持续集成另用 PostgreSQL 17。v0.10 有 17 张应用表、82 个字段和 2 个查询视图，不含 Flyway 自管历史表。完整逐列中文定义见 [V8](../backend/leen-app/src/main/resources/db/migration/V8__schema_comments.sql)、[V9](../backend/leen-app/src/main/resources/db/migration/V9__operation_log.sql) 和 [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql)，类型、外键及约束见每一版原始建表脚本。
 
 ## 如何找表
 
@@ -12,6 +12,7 @@
 - V7 `inventory_movement` 以来源单号防止重复计入；原料和成品分开，入库为正、出库为负。`raw_balance` 视图按编码计算在库、预留和可用量。历史缺经办人或时间时保留空值。
 - V8 只补原有 16 张表与 69 个字段的数据库注释。V9 新建 `operation_log`，按请求编号唯一、时间和编号倒序。只有管理员可以查询。它用于排查接口问题，不替代业务事件账，不应据此计算成本。
 - [V10](../backend/leen-app/src/main/resources/db/migration/V10__movement_timestamp.sql) 为 `inventory_movement.moved_at` 增加数据库当前时间默认值，替代旧插入语句中的时间表达式。历史空时间不变。
+- [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql) 增加部门创建及修改账号与时间、`version`、`archived`。旧部门按第 1 版在用记录升级；原始创建信息保持空值，首次修改后才记录修改人和时间。归档不释放唯一名称。
 
 ## 改动流程
 

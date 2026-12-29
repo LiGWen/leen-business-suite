@@ -11,6 +11,13 @@ final class DirectoryRequests {
         @NotBlank(message = "请填写部门名称") @Size(max = 80, message = "部门名称不能超过 80 字") String name
     ) {}
 
+    record RenameDepartment(
+        @NotBlank(message = "请填写部门名称") @Size(max = 80, message = "部门名称不能超过 80 字") String name,
+        @NotNull @Positive Long version
+    ) {}
+
+    record DepartmentVersion(@NotNull @Positive Long version) {}
+
     record NewUser(
         @NotBlank(message = "请填写账号")
         @Pattern(regexp = "[a-z][a-z0-9_.-]{2,31}", message = "账号须为 3–32 位且以小写字母开头")

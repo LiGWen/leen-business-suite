@@ -3,12 +3,21 @@
   <parent>
     <groupId>com.leen</groupId>
     <artifactId>leen-parent</artifactId>
-    <version>0.9.0</version>
+    <version>0.10.0</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>leen-app</artifactId>
   <dependencies>
     <!-- 只有启动工程负责装配完整套件。 -->
+    <dependency>
+      <groupId>com.leen</groupId>
+      <artifactId>leen-persistence</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.baomidou</groupId>
+      <artifactId>mybatis-plus-jsqlparser</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.leen</groupId>
       <artifactId>leen-kernel</artifactId>

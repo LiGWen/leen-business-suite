@@ -1,6 +1,6 @@
 # 第七课：从一个商机看懂模块化工程
 
-从 v0.6 开始，工程按业务职责分成 10 个 Maven 子模块。21 个业务菜单对应 8 个业务域，另有共享契约和启动工程。菜单服务于岗位，模块服务于代码维护；一个业务域可以有多个菜单。仍然启动一个 Spring Boot 进程、连接一个数据库。
+工程按职责分成 11 个 Maven 子模块。21 个业务菜单对应 8 个业务域，另有共享契约 `leen-kernel`、持久层支持 `leen-persistence` 和启动工程 `leen-app`。菜单服务于岗位，模块服务于代码维护；一个业务域可以有多个菜单。仍然启动一个 Spring Boot 进程、连接一个数据库。
 
 ## 1. 在 IntelliJ IDEA 导入和运行
 
@@ -11,7 +11,7 @@
 
 ## 2. 做一次独立构建
 
-在仓库根运行 `mvn -B -ntp -pl :leen-crm -am test`。`-pl` 指定客户关系模块，`-am` 同时构建其工程内依赖。观察 Maven 最后的 Reactor Summary：只出现父工程、`leen-kernel` 和 `leen-crm`。这次不启动其他业务域，不连接业务数据库。
+在仓库根运行 `mvn -B -ntp -pl :leen-crm -am test`。`-pl` 指定客户关系模块，`-am` 同时构建其工程内依赖。观察 Maven 最后的 Reactor Summary：只出现父工程、`leen-kernel`、`leen-persistence` 和 `leen-crm`。这次不启动其他业务域，不连接业务数据库。
 
 打开 [SalesTest](../backend/leen-crm/src/test/java/com/leen/suite/crm/application/SalesTest.java)，调试成交用例。测试用模拟的 [SalesRepository](../backend/leen-crm/src/main/java/com/leen/suite/crm/repository/SalesRepository.java) 检查调用顺序：先锁定原商机，再标记成交，最后只用商机编号和实际经办人生成订单。实际报价复制、行锁、数据库事务与跨域协作用完整构建验证。
 
@@ -25,6 +25,7 @@
 ## 4. 改功能应该去哪？
 
 - [leen-kernel](../backend/leen-kernel) 维护 `Command`、`Row`、`Ledger`、`ActionModule` 和统一岗位策略。它不依赖具体业务实现。数据库适配器 [MybatisLedger](../backend/leen-app/src/main/java/com/leen/suite/app/persistence/MybatisLedger.java) 位于启动工程。
+- [leen-persistence](../backend/leen-persistence) 只放审计基类、分页适配等通用存储能力，不依赖其他工程模块。插件装配留在 `leen-app`，业务实体和 Mapper 留在各业务域。
 - [leen-identity](../backend/leen-identity) 管账号、部门、会话；[leen-crm](../backend/leen-crm) 管商机、跟进和转单；[leen-operations](../backend/leen-operations) 管人事、费用、采购申请与审批。
 - [leen-manufacturing](../backend/leen-manufacturing) 包含产品版本、排程、原料、工单、检验、仓储和设备。采购到货与原料批生成在 `Materials.arrive`；采购申请则通过 [PurchaseRequest](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/PurchaseRequest.java) 交由运营域审核。[PurchaseConfiguration](../backend/leen-app/src/main/java/com/leen/suite/app/PurchaseConfiguration.java) 在启动时连接两端，制造域不引用 `Approvals`，关联写入失败时采购单一起回滚。
 - [leen-fulfillment](../backend/leen-fulfillment) 管运输与结单；[leen-finance](../backend/leen-finance) 管收付款、加工费、成本回放与余额。发货不是签收，结单也不是收款。
@@ -33,7 +34,7 @@
 
 ## 5. 练习：增加一个写动作时改哪些地方？
 
-以给商机增加「暂缓跟进」为练习，当前演示未提供这个动作。先约定哪些岗位能办、是否必须本人、允许从什么状态进入、如何恢复以及重复提交的结果。先写测试，再在 CRM 域注册动作和实现状态变化；在 `AccessPolicy` 配置授权，在 CRM 前端定义按钮和表单。无需改全局分发逻辑。若新增表或字段，在 `leen-app` 新建下一份 Flyway 脚本，不改已有 V1–V10。单表操作优先使用 `BaseMapper`，跨表聚合和锁查询使用[模块内 Mapper XML](persistence.md)，请求入参、操作审计与变更归档见[第九课](foundation.md)。跟着[第八课](ledgers.md)看如何把客户、商机和跟进拆成独立表，并约束 CRM 模块内部的依赖方向。
+以给商机增加「暂缓跟进」为练习，当前演示未提供这个动作。先约定哪些岗位能办、是否必须本人、允许从什么状态进入、如何恢复以及重复提交的结果。先写测试，再在 CRM 域注册动作和实现状态变化；在 `AccessPolicy` 配置授权，在 CRM 前端定义按钮和表单。无需改全局分发逻辑。若新增表或字段，在 `leen-app` 新建下一份 Flyway 脚本，不改已有 V1–V11。单表操作优先使用 `BaseMapper`，跨表聚合和锁查询使用[模块内 Mapper XML](persistence.md)，请求入参、操作审计与变更归档见[第九课](foundation.md)。跟着[第八课](ledgers.md)看如何把客户、商机和跟进拆成独立表，并约束 CRM 模块内部的依赖方向。
 
 提交前运行 `npm --prefix web run build`、`mvn -B clean verify`，再按[运行手册](operations.md)做浏览器回归。
 

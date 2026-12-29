@@ -3,7 +3,7 @@
   <parent>
     <groupId>com.leen</groupId>
     <artifactId>leen-parent</artifactId>
-    <version>0.9.0</version>
+    <version>0.10.0</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>leen-identity</artifactId>
@@ -22,8 +22,9 @@
       <artifactId>spring-tx</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.baomidou</groupId>
-      <artifactId>mybatis-plus-core</artifactId>
+      <groupId>com.leen</groupId>
+      <artifactId>leen-persistence</artifactId>
+      <version>${project.version}</version>
     </dependency>
     <dependency>
       <groupId>jakarta.servlet</groupId>

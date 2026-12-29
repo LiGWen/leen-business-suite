@@ -8,6 +8,13 @@ import org.junit.jupiter.api.Test;
 class AccessPolicyTest {
 
     @Test
+    void unauthenticatedWorkCannotDefaultToAnAdministratorForAudit() {
+        assertThatThrownBy(AccessPolicy::currentActor).isInstanceOf(
+            org.springframework.web.server.ResponseStatusException.class
+        );
+    }
+
+    @Test
     void initialAndFinalApprovalRemainSeparate() {
         assertThat(AccessPolicy.actions("manager"))
             .contains("firstPass", "firstDeny")

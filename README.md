@@ -2,13 +2,15 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.9.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 65 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.10.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 66 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
-**本版新增：[第九课：请求追踪与操作日志](docs/foundation.md) · [项目发展记录](CHANGELOG.md) · [数据库字典](docs/database.md)**。本版不增业务菜单，集中处理 SQL 外置、请求对象校验、注解审计、可选 Redis 会话与变更归档。
+**本版新增：[部门更名、冲突与归档恢复](docs/directory.md) · [MyBatis-Plus 插件与审计](docs/persistence.md)**。两个窗口同时改部门，旧版本会被拒绝。客户、库存流水和操作日志统一使用插件分页。
+
+[第九课：请求追踪与操作日志](docs/foundation.md) · [项目发展记录](CHANGELOG.md) · [数据库字典](docs/database.md)
 
 **[第八课：客户档案与库存流水](docs/ledgers.md)**。同一客户跟进两次，合同额会不会算两遍？排产预留会不会提前扣库存？用一张订单核对从销售到发货的每个数量。
 
-**开发入口：[模块开发指南](docs/modules.md) · [后端 10 个 Maven 模块](backend/) · [前端 8 个业务域](web/src/features/)**。打开根 `pom.xml` 即可导入全部工程。各业务域按职责拆分，仍然部署一个应用。
+**开发入口：[模块开发指南](docs/modules.md) · [后端 11 个 Maven 模块](backend/) · [前端 8 个业务域](web/src/features/)**。打开根 `pom.xml` 即可导入全部工程。各业务域按职责拆分，仍然部署一个应用。
 
 **实操入口：[第六课：组织与权限](docs/directory.md) · [源码阅读指南](docs/code-tour.md)**。两名销售能否互相修改商机？调岗后，原来的浏览器还能继续操作吗？跟着课程演练，再从界面追到后端校验和数据库。
 
@@ -32,7 +34,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar backend/leen-app/target/leen-suite-0.9.0.jar
+java -jar backend/leen-app/target/leen-suite-0.10.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
@@ -106,6 +108,7 @@ java -jar backend/leen-app/target/leen-suite-0.9.0.jar
 1. `admin` 打开「组织与权限」，[建立华南销售部和个人账号](docs/videos/iam-directory.mp4)，给 `sales.demo` 分配销售岗位。人事入职不会自动开通账号。
 2. 用隐私窗口登录 `sales.demo`，[新建 2 件、总价 300 元的商机](docs/videos/crm-personal.mp4)，确认经办人是个人账号而不是岗位名。另一个销售不能接管该商机。
 3. `admin` [停用账号并核对管理日志](docs/videos/iam-access.mp4)。原窗口下次访问受保护接口时需重新登录；重新启用后历史单据保留。部门只标记组织归属，不做部门数据隔离。
+4. `admin` [用两个窗口更名、归档和恢复部门](docs/videos/iam-departments.mp4)。旧版本保存返回 409，空部门可归档，恢复后保留原编号。详见[操作步骤](docs/directory.md)。
 
 ![组织与权限：部门、个人账号和登录记录](docs/iam-directory.png)
 
@@ -131,7 +134,7 @@ java -jar backend/leen-app/target/leen-suite-0.9.0.jar
 
 首次看代码建议按[源码阅读指南](docs/code-tour.md)走一遍「报工 100 件」：从 Vue 按钮到 Java 事务、数据库行锁和自动化测试。
 
-- **Java 21、Spring Boot 3.5、MyBatis-Plus 3.5.19**：[leen-app](backend/leen-app) 负责装配、事务和共享单据仓储。普通单表操作使用 `BaseMapper`，多表查询与加锁使用模块内的 Mapper XML。[持久层设计与调试](docs/persistence.md)。[leen-kernel](backend/leen-kernel) 定义授权、业务命令和存取接口。[leen-identity](backend/leen-identity) 管理 Spring Security 会话和个人账号。Flyway 支持 H2 和 PostgreSQL。
+- **Java 21、Spring Boot 3.5、MyBatis-Plus 3.5.19**：[leen-app](backend/leen-app) 负责装配、事务和共享单据仓储。[leen-persistence](backend/leen-persistence) 统一审计字段和分页适配，启动层负责插件装配。普通单表操作使用 `BaseMapper`，多表查询与加锁使用模块内的 Mapper XML。[持久层设计与调试](docs/persistence.md)。[leen-kernel](backend/leen-kernel) 定义授权、业务命令和存取接口。[leen-identity](backend/leen-identity) 管理 Spring Security 会话和个人账号。Flyway 支持 H2 和 PostgreSQL。
 - **业务处理**：[客户关系](backend/leen-crm) 管商机与成交，[制造](backend/leen-manufacturing) 管产品版本、原料、排程、生产、检验与仓储，[企业运营](backend/leen-operations) 管审批和人事，[履约](backend/leen-fulfillment) 管运输与结单，[财务](backend/leen-finance) 管收付款、移动加权成本与订单核算。
 - **报表与 Spring AI 1.1**：[leen-reporting](backend/leen-reporting) 先过滤可见记录再汇总。[leen-ai](backend/leen-ai) 分开处理经营问数和知识客服。默认无需密钥，本地规则和检索均不等于模型推理。接入前先阅读[数据外发说明](docs/operations.md)。
 - **Vue 3、TypeScript、Vite**：[app](web/src/app) 负责工作台装配，[features](web/src/features) 按业务域维护菜单、表单、按钮条件和专属面板，[shared](web/src/shared) 只放复用代码。生产构建由 Java 同源提供页面和接口。

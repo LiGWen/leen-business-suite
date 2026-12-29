@@ -4,6 +4,6 @@
   <select id="authenticateByName" resultType="com.leen.suite.identity.StaffIdentity">
     SELECT a.username, a.password_hash, a.role_key, d.name, a.enabled, a.revision
     FROM staff_account a JOIN department d ON d.id = a.department_id
-    WHERE a.username = #{username}
+    WHERE a.username = #{username} AND d.archived = FALSE
   </select>
 </mapper>

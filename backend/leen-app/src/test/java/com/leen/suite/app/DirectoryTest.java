@@ -95,6 +95,91 @@ class DirectoryTest {
     }
 
     @Test
+    void departmentChangesKeepCreationAuditAndRejectStaleVersions() throws Exception {
+        String path = "/api/admin/departments/" + departmentId;
+        var initial = mvc
+            .perform(get("/api/admin/directory").session(admin))
+            .andExpect(jsonPath("$.departments[0].createdBy").value("admin"))
+            .andExpect(jsonPath("$.departments[0].createdAt").isNotEmpty())
+            .andExpect(jsonPath("$.departments[0].version").value(1))
+            .andReturn()
+            .getResponse();
+        String createdAt = json.readTree(initial.getContentAsByteArray()).at("/departments/0/createdAt").asText();
+        var rename = Map.of("name", "装配一部", "version", 1);
+        send(put(path).session(login("sales", "isolated-test-only")), rename).andExpect(status().isForbidden());
+        send(put(path).session(admin), Map.of("name", "装配一部", "version", 1, "updatedBy", "other")).andExpect(
+            status().isBadRequest()
+        );
+        send(put(path).session(admin), rename).andExpect(status().isOk());
+        send(put(path).session(admin), Map.of("name", "旧窗口", "version", 1)).andExpect(status().isConflict());
+        send(post(path + "/archive").session(admin), Map.of("version", 1)).andExpect(status().isConflict());
+        send(post(path + "/archive").session(admin), Map.of("version", 2)).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/directory").session(admin))
+            .andExpect(jsonPath("$.departments").isEmpty())
+            .andExpect(jsonPath("$.archivedDepartments[0].version").value(3))
+            .andExpect(jsonPath("$.archivedDepartments[0].updatedBy").value("admin"))
+            .andExpect(jsonPath("$.archivedDepartments[0].updatedAt").isNotEmpty());
+        create("line.one", "factory").andExpect(status().isBadRequest());
+        send(post("/api/admin/departments").session(admin), Map.of("name", "装配一部")).andExpect(
+            status().isBadRequest()
+        );
+        send(put(path).session(admin), Map.of("name", "已归档", "version", 3)).andExpect(status().isConflict());
+        send(post(path + "/restore").session(admin), Map.of("version", 2)).andExpect(status().isConflict());
+        send(post(path + "/restore").session(admin), Map.of("version", 3)).andExpect(status().isOk());
+        send(post(path + "/restore").session(admin), Map.of("version", 4)).andExpect(status().isConflict());
+        mvc.perform(get("/api/admin/directory").session(admin))
+            .andExpect(jsonPath("$.archivedDepartments").isEmpty())
+            .andExpect(jsonPath("$.departments[0].id").value((int) departmentId))
+            .andExpect(jsonPath("$.departments[0].name").value("装配一部"))
+            .andExpect(jsonPath("$.departments[0].version").value(4))
+            .andExpect(jsonPath("$.departments[0].createdAt").value(createdAt))
+            .andExpect(jsonPath("$.logins[0].event").value("恢复部门 #" + departmentId));
+        create("line.one", "factory").andExpect(status().isOk());
+    }
+
+    @Test
+    void renameRefreshesMemberSessionsAndEvenDisabledAccountsPreventArchive() throws Exception {
+        create("line.one", "factory").andExpect(status().isOk());
+        var original = login("line.one", password);
+        String path = "/api/admin/departments/" + departmentId;
+        send(post(path + "/archive").session(admin), Map.of("version", 1)).andExpect(status().isBadRequest());
+        send(put(path).session(admin), Map.of("name", "装配一部", "version", 1)).andExpect(status().isOk());
+        mvc.perform(get("/api/me").session(original)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me").session(login("line.one", password))).andExpect(
+            jsonPath("$.department").value("装配一部")
+        );
+        change("line.one", "factory", false);
+        send(post(path + "/archive").session(admin), Map.of("version", 2)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void concurrentArchiveAndAssignmentCannotLeaveAnArchivedMembership() throws Exception {
+        var other = login("admin", "isolated-test-only");
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var threads = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var assignment = threads.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return create("line.one", "factory").andReturn().getResponse().getStatus();
+            });
+            var archive = threads.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return send(
+                    post("/api/admin/departments/" + departmentId + "/archive").session(other),
+                    Map.of("version", 1)
+                )
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+            });
+            assertThat(java.util.List.of(assignment.get(), archive.get())).containsExactlyInAnyOrder(200, 400);
+            var result = mvc.perform(get("/api/admin/directory").session(admin)).andReturn().getResponse();
+            var directory = json.readTree(result.getContentAsByteArray());
+            assertThat(directory.path("departments").size()).isEqualTo(directory.path("users").size());
+            assertThat(directory.path("archivedDepartments").size()).isEqualTo(archive.get() == 200 ? 1 : 0);
+        }
+    }
+
+    @Test
     void auditLinksRejectedAndSuccessfulRequestsWithoutRecordingBodies() throws Exception {
         var failed = send(post("/api/admin/departments").session(admin), Map.of("name", "生产一部"))
             .andExpect(status().isBadRequest())
@@ -201,6 +286,26 @@ class DirectoryTest {
         var warehouse = login("staff.one", password);
         mvc.perform(get(path).session(warehouse)).andExpect(status().isForbidden());
         mvc.perform(get("/api/wms/movements").session(warehouse)).andExpect(status().isOk());
+    }
+
+    @Test
+    void operationPageStartsWithThePreviousProbeRow() throws Exception {
+        var ids = new java.util.ArrayList<String>();
+        for (int i = 0; i < 11; i++) {
+            var response = send(post("/api/admin/departments").session(admin), Map.of("name", "装配" + i))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+            ids.add(response.getHeader("X-Request-Id"));
+        }
+        String path = "/api/admin/operations/search";
+        send(post(path).session(admin), Map.of("keyword", "department.create", "page", 1))
+            .andExpect(jsonPath("$.more").value(true))
+            .andExpect(jsonPath("$.records.length()").value(10))
+            .andExpect(jsonPath("$.records[9].requestId").value(ids.get(1)));
+        send(post(path).session(admin), Map.of("keyword", "department.create", "page", 2)).andExpect(
+            jsonPath("$.records[0].requestId").value(ids.getFirst())
+        );
     }
 
     @Test

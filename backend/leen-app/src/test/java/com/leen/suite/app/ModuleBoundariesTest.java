@@ -49,7 +49,8 @@ class ModuleBoundariesTest {
                 "javax.sql..",
                 "com.baomidou..",
                 "org.apache.ibatis..",
-                "org.mybatis.."
+                "org.mybatis..",
+                "com.leen.suite.persistence.."
             )
             .check(classes);
     }
@@ -70,12 +71,19 @@ class ModuleBoundariesTest {
             .resideInAnyPackage("..kernel..", "..domain..", "..controller..", "..application..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("org.apache.ibatis..", "com.baomidou..", "org.mybatis..")
+            .resideInAnyPackage(
+                "org.apache.ibatis..",
+                "com.baomidou..",
+                "org.mybatis..",
+                "com.leen.suite.persistence.."
+            )
             .check(classes);
         var architecture = layeredArchitecture()
             .consideringOnlyDependenciesInAnyPackage("com.leen.suite..")
             .layer("app")
             .definedBy("com.leen.suite", "com.leen.suite.app..")
+            .layer("storageSupport")
+            .definedBy("com.leen.suite.persistence..")
             .layer("kernel")
             .definedBy("com.leen.suite.kernel..")
             .layer("crm")
@@ -97,6 +105,10 @@ class ModuleBoundariesTest {
             .ensureAllClassesAreContainedInArchitecture()
             .whereLayer("app")
             .mayNotBeAccessedByAnyLayer()
+            .whereLayer("storageSupport")
+            .mayNotAccessAnyLayer()
+            .whereLayer("storageSupport")
+            .mayOnlyBeAccessedByLayers("app", "crm", "identity", "manufacturing")
             .whereLayer("kernel")
             .mayNotAccessAnyLayer()
             .whereLayer("reporting")
@@ -111,7 +123,7 @@ class ModuleBoundariesTest {
             "finance",
             "manufacturing"
         )) {
-            architecture = architecture.whereLayer(domain).mayOnlyAccessLayers("kernel");
+            architecture = architecture.whereLayer(domain).mayOnlyAccessLayers("kernel", "storageSupport");
         }
         architecture.check(classes);
     }

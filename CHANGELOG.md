@@ -35,6 +35,15 @@
 3. **数据库**：[V10](backend/leen-app/src/main/resources/db/migration/V10__movement_timestamp.sql) 只给库存流水时间增加默认值，不改历史记录。先备份并在副本验证；回退时恢复配套旧应用和升级前备份，见[运行手册](docs/operations.md)。
 4. **验证**：执行 `node tools/check-sql.mjs`、`mvn clean verify` 和 `node tools/record.mjs --smoke`。新增映射绑定、跨仓储回滚和旧流水时间检查，扩展依赖边界约束。参见[持久层设计](docs/persistence.md)和对应提交的自动构建结果。
 
+## 2026-12-29 · v0.10.0 · 部门变更与分页保护
+
+基线 `v0.9.0`，功能分支 `feature/0.10-persistence-guards`，维护分支 `release/0.10`。补齐部门主数据变更流程，避免并发覆盖与归档期间误分配。没有增加中间件部署项。
+
+1. **持久层**：新建 `leen-persistence`，共享审计基类和分页适配器。启动工程装配 MyBatis-Plus 乐观锁、全表更新/删除拦截和分页插件。客户、库存流水与操作日志保留每页 10 条的旧协议，核心契约不引入框架类型。[设计与限制](docs/persistence.md)
+2. **组织权限**：仅管理员可更名、归档和恢复。更名使本部门个人账号旧会话失效；归档仅限无账号部门，保留编号和名称。旧版本提交返回 409，新增[双窗口实录](docs/videos/iam-departments.mp4)。
+3. **升级**：[V11](backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql) 增加六个字段，存量部门保持在用，历史审计不补造。不对库存、财务或事件账启用逻辑删除。升级前停写、备份，副本验证；回退需旧应用和对应数据库备份。[运行手册](docs/operations.md)
+4. **验证**：`mvn clean verify` 覆盖旧库、版本冲突、归档与建号并发、无条件写入拦截及分页；`node tools/record.mjs --smoke` 验证浏览器操作。外部数据库、共享会话结果以对应提交的自动构建为准。仍是单组织教学版。
+
 ## 此后怎样归档
 
 - 开发前建功能分支。每次提交说明原因和范围；每个变更批次在本文件追加日期、版本、问题、方案与影响模块、配置/中间件、数据库版本、兼容性、验证方法、回退和已知限制。未发布内容先放在「未发布」节，正式发布时写版本号。改动课程须同步手册和实录。

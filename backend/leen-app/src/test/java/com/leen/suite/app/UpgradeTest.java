@@ -65,11 +65,13 @@ class UpgradeTest {
     private void verifyV5Upgrade(DriverManagerDataSource source) {
         Flyway.configure().dataSource(source).target("5").load().migrate();
         var db = new JdbcTemplate(source);
+        db.update(sql("test/v5-department"));
         db.update(sql("test/v5-documents"));
         db.update(sql("test/v5-events"));
         var flyway = Flyway.configure().dataSource(source).load();
         flyway.migrate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(db.queryForObject(sql("test/legacy-department-count"), Integer.class)).isOne();
         assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isEqualTo(2);
         assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isEqualTo(3);
         assertThat(db.queryForObject(sql("test/compare-documents"), Integer.class)).isZero();

@@ -1,7 +1,6 @@
 package com.leen.suite.identity;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.leen.suite.identity.DepartmentMapper.DepartmentEntity;
 import java.util.List;
 import org.springframework.stereotype.Repository;
 
@@ -20,16 +19,52 @@ class DirectoryRepository {
         return departments
             .selectList(Wrappers.lambdaQuery(DepartmentEntity.class).orderByAsc(DepartmentEntity::getId))
             .stream()
-            .map(d -> new DirectoryView.Department(d.getId(), d.getName()))
+            .map(DirectoryRepository::view)
             .toList();
+    }
+
+    List<DirectoryView.Department> archivedDepartments() {
+        return departments.archivedDepartments().stream().map(DirectoryRepository::view).toList();
+    }
+
+    private static DirectoryView.Department view(DepartmentEntity d) {
+        return new DirectoryView.Department(
+            d.getId(),
+            d.getName(),
+            d.getVersion(),
+            d.getCreatedBy(),
+            d.getCreatedAt(),
+            d.getUpdatedBy(),
+            d.getUpdatedAt()
+        );
     }
 
     void addDepartment(String name) {
         departments.insert(new DepartmentEntity(name));
     }
 
-    boolean hasDepartment(Long id) {
-        return departments.selectById(id) != null;
+    boolean rename(long id, long version, String name) {
+        if (departments.updateById(DepartmentEntity.change(id, version, name)) != 1) return false;
+        // 会话中保存了部门名称，只有更名成功才使该部门的旧会话失效。
+        staff.update(
+            null,
+            Wrappers.lambdaUpdate(StaffEntity.class)
+                .eq(StaffEntity::getDepartmentId, id)
+                .setIncrBy(StaffEntity::getRevision, 1)
+        );
+        return true;
+    }
+
+    boolean lockActive(long id) {
+        return departments.lockActive(id) != null;
+    }
+
+    boolean hasMembers(long id) {
+        return staff.exists(Wrappers.lambdaQuery(StaffEntity.class).eq(StaffEntity::getDepartmentId, id));
+    }
+
+    boolean changeArchiveState(long id, long version, boolean archived) {
+        return departments.changeArchiveState(DepartmentEntity.change(id, version, null), version, archived) == 1;
     }
 
     List<DirectoryView.Member> members() {

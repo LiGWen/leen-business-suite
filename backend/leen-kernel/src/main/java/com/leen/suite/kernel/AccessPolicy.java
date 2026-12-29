@@ -67,6 +67,15 @@ public final class AccessPolicy {
         "bi"
     );
 
+    /** 经办人以服务端登录身份为准，匿名访问或后台无会话调用不得冒用内置账号。 */
+    public static String currentActor() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (
+            auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof RolePrincipal)
+        ) throw forbidden();
+        return auth.getName();
+    }
+
     /** 登录身份与方法参数必须匹配。仅无 HTTP 上下文的内部调用允许用内置岗位名作账号。 */
     public static String roleOf(String actor) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
