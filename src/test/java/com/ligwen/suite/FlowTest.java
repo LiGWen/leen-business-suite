@@ -86,6 +86,142 @@ class FlowTest {
         assertThat(flow.dashboard("admin").metrics()).containsEntry("stock",0L).containsEntry("openRepairs",0L);
         assertThat(flow.dashboard("admin").audit()).hasSize(9);
     }
+    Row command(String actor,String action,Long id,String title,String note,int qty,String amount) {
+        return flow.execute(actor,new Command(action,id,title,note,qty,new BigDecimal(amount)));
+    }
+    Row fulfill(Row work,int count,int passed) {
+        Row batch=run("factory","report",work.id(),count);
+        run("quality","inspect",batch.id(),passed);
+        Row lot=first("lot");
+        run("warehouse","receive",lot.id(),0);
+        Row shipment=run("warehouse","ship",lot.id(),passed);
+        Row freight=run("warehouse","dispatch",shipment.id(),0);
+        assertThatThrownBy(()->run("warehouse","dispatch",shipment.id(),0)).isInstanceOf(ResponseStatusException.class);
+        return run("warehouse","sign",freight.id(),0);
+    }
+    @Test void replaceOnceAndSettleOnlyAfterCompleteDelivery() {
+        Row original=work();
+        Long order=original.parentId();
+        fulfill(original,100,98);
+        assertThatThrownBy(()->run("sales","closeOrder",order,0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->run("manager","collect",order,0)).isInstanceOf(ResponseStatusException.class);
+        Row scrap=run("quality","scrap",first("reject").id(),0);
+        Row replacement=run("factory","replace",scrap.id(),0);
+        assertThat(replacement.qty()).isEqualTo(2);
+        assertThat(replacement.parentId()).isEqualTo(order);
+        assertThatThrownBy(()->run("factory","replace",scrap.id(),0)).isInstanceOf(ResponseStatusException.class);
+        fulfill(run("factory","start",replacement.id(),0),2,2);
+        run("sales","closeOrder",order,0);
+        command("manager","collect",order,"","凭据A",0,"2.51");
+        assertThatThrownBy(()->command("manager","collect",order,"","超收",0,"7.50")).isInstanceOf(ResponseStatusException.class);
+        command("manager","collect",order,"","凭据B",0,"7.49");
+        assertThat(flow.dashboard("manager").metrics()).containsEntry("produced",102L).containsEntry("signed",100L)
+            .containsEntry("closed",1L).containsEntry("shortfall",0L).containsEntry("receipts",2L);
+        assertThat(flow.dashboard("viewer").records()).noneMatch(r->r.kind().equals("receipt"));
+    }
+    @Test void concurrentPaymentsStayWithinBalance() throws Exception {
+        Row purchase=run("office","purchase",null,10);
+        assertThatThrownBy(()->run("office","pay",purchase.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("manager","approve",purchase.id(),0);
+        run("office","arrive",purchase.id(),0);
+        var barrier=new CyclicBarrier(2);
+        Callable<Boolean> pay=()->{barrier.await(5,TimeUnit.SECONDS);try {
+            command("office","pay",purchase.id(),"","付款",0,"6.00");return true;
+        } catch(ResponseStatusException e){return false;}};
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var results=pool.invokeAll(List.of(pay,pay));
+            assertThat(List.of(results.getFirst().get(),results.getLast().get())).containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(flow.dashboard("viewer").metrics().get("payments")).isZero();
+    }
+    @Test void versionAndCapacityAreBoundToTheWorkOrder() {
+        Row order=run("sales","win",run("sales","lead",null,80).id(),0);
+        assertThatThrownBy(()->run("factory","schedule",order.id(),0)).isInstanceOf(ResponseStatusException.class);
+        Row v1=command("factory","product",null,"传动轴","钢材",0,"0");
+        run("factory","publish",v1.id(),0);
+        command("factory","line",null,"慢线","一车间",20,"0");
+        command("factory","line",null,"快线","二车间",40,"0");
+        Row work=run("factory","schedule",order.id(),0);
+        assertThat(work.detail()).contains("快线","V1");
+        assertThatThrownBy(()->run("factory","plan",order.id(),0)).isInstanceOf(ResponseStatusException.class);
+        Row v2=command("factory","product",null,"传动轴","改良",0,"0");
+        run("factory","publish",v2.id(),0);
+        Row next=run("sales","win",run("sales","lead",null,20).id(),0);
+        assertThat(run("factory","schedule",next.id(),0).detail()).contains("慢线","V2");
+        assertThat(db.queryForObject("select revision_id from reservation where work_id=?",Long.class,work.id())).isEqualTo(v1.id());
+        assertThat(flow.dashboard("admin").metrics().get("products")).isEqualTo(1L);
+    }
+    @Test void competingOrdersReserveDisjointDaysOnOneLine() throws Exception {
+        Row draft=command("factory","product",null,"传动轴","工艺文件",0,"0");
+        run("factory","publish",draft.id(),0);
+        command("factory","line",null,"一线","机加",40,"0");
+        Row a=run("sales","win",run("sales","lead",null,41).id(),0);
+        Row b=run("sales","win",run("sales","lead",null,41).id(),0);
+        var barrier=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var results=pool.invokeAll(List.<Callable<Row>>of(
+                ()->{barrier.await(5,TimeUnit.SECONDS);return run("factory","schedule",a.id(),0);},
+                ()->{barrier.await(5,TimeUnit.SECONDS);return run("factory","schedule",b.id(),0);}));
+            for(var result: results) assertThat(result.get().kind()).isEqualTo("work");
+        }
+        var dates=db.query("select start_day,end_day from reservation order by start_day",
+            (rs,i)->List.of(rs.getDate(1).toLocalDate(),rs.getDate(2).toLocalDate()));
+        assertThat(dates).hasSize(2);
+        assertThat(dates.getFirst().getLast()).isEqualTo(dates.getFirst().getFirst().plusDays(1));
+        assertThat(dates.getLast().getFirst()).isEqualTo(dates.getFirst().getLast().plusDays(1));
+    }
+    @Test void officeSeesPaymentsOnlyForOwnPurchases() {
+        Row purchase=run("admin","purchase",null,1);
+        run("manager","approve",purchase.id(),0);
+        run("admin","arrive",purchase.id(),0);
+        assertThatThrownBy(()->run("office","pay",purchase.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("admin","pay",purchase.id(),0);
+        assertThat(flow.dashboard("office").records()).isEmpty();
+        Row employee=run("admin","hire",null,0);
+        assertThatThrownBy(()->run("office","transfer",employee.id(),0)).isInstanceOf(ResponseStatusException.class);
+        Row lead=run("admin","lead",null,10);
+        assertThatThrownBy(()->run("sales","follow",lead.id(),0)).isInstanceOf(ResponseStatusException.class);
+    }
+    @Test void rulesAreFrozenAtSubmissionAndEnforceSeparation() {
+        Row rule=run("admin","policy",null,0);
+        Row low=command("sales","apply",null,"费用","小额",0,"9.99");
+        assertThat(low.status()).isEqualTo("待审批");
+        Row high=run("office","purchase",null,2);
+        assertThat(high.status()).isEqualTo("待初审");
+        run("admin","disable",rule.id(),0);
+        assertThatThrownBy(()->run("admin","firstPass",high.id(),0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->run("manager","approve",high.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("manager","firstPass",high.id(),0);
+        assertThatThrownBy(()->run("manager","finalPass",high.id(),0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->run("office","arrive",high.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("admin","finalPass",high.id(),0);
+        run("office","arrive",high.id(),0);
+        assertThat(run("sales","apply",null,0).status()).isEqualTo("待审批");
+    }
+    @Test void onlyAboveLimitSamplesTriggerMaintenance() {
+        Row device=run("factory","device",null,75);
+        run("factory","sample",device.id(),75);
+        assertThat(flow.dashboard("factory").metrics().get("openRepairs")).isZero();
+        Row reading=run("factory","sample",device.id(),76);
+        assertThat(first("repair").parentId()).isEqualTo(reading.id());
+        run("factory","fix",first("repair").id(),0);
+        assertThat(flow.dashboard("factory").metrics()).containsEntry("openRepairs",0L).containsEntry("alarms",1L);
+    }
+    @Autowired SuiteApi api;
+    @Test void supportOnlyUsesPublishedAnswersAndSeparatesTickets() {
+        Row draft=run("manager","article",null,0);
+        SuiteApi.Question question=new SuiteApi.Question("传动轴");
+        assertThat(api.support(()->"viewer",question).answer()).contains("未找到");
+        run("manager","release",draft.id(),0);
+        assertThat(api.support(()->"viewer",question).answer()).contains("来源 #"+draft.id());
+        run("manager","archive",draft.id(),0);
+        assertThat(api.support(()->"manager",question).answer()).contains("未找到");
+        Row ticket=run("office","ticket",null,0);
+        assertThat(flow.dashboard("quality").records()).isEmpty();
+        assertThatThrownBy(()->run("factory","reply",ticket.id(),0)).isInstanceOf(ResponseStatusException.class);
+        run("sales","reply",ticket.id(),0);
+        assertThat(flow.dashboard("office").records()).extracting(Row::status).containsExactly("已答复");
+    }
     @Test void sessionAndAuthorization() throws Exception {
         mvc.perform(get("/api/state")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/login")).andExpect(status().isForbidden());

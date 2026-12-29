@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 body {
+  margin: 0;
   font:
     14px/1.6 Inter,
     'Microsoft YaHei',
@@ -477,6 +478,31 @@ dialog p {
   padding: 12px 0;
   border-top: 1px solid #e3ebef;
   overflow-wrap: anywhere;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+progress {
+  accent-color: #087e71;
+  width: 125px;
+}
+@media (min-width: 881px) {
+  nav button {
+    height: 35px;
+    margin-bottom: 1px;
+  }
+  nav small {
+    padding: 8px 12px 4px;
+  }
+  .brand {
+    padding-block: 16px;
+  }
+  .foot {
+    padding-block: 14px;
+  }
 }
 @media (max-width: 880px) {
   .shell {

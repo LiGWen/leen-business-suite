@@ -52,7 +52,13 @@ class Ledger {
     Row child(Row parent,String kind,int qty,String status,String actor) {
         return insert(kind,parent.title(),parent.detail(),qty,BigDecimal.ZERO,status,parent.id(),actor);
     }
-    private Row find(long id) { return db.queryForObject("select * from document where id=?", MAPPER, id); }
+    List<Row> lookup(String kind,String title,String status) {
+        return db.query("select * from document where kind=? and title=? and status=? order by id desc",MAPPER,kind,title,status);
+    }
+    void serialize(String scope) {
+        db.queryForObject("select scope_name from definition_lock where scope_name=? for update",String.class,scope);
+    }
+    Row find(long id) { return db.queryForObject("select * from document where id=?", MAPPER, id); }
     Row move(Row r,String state) {
         db.update("update document set status=? where id=?",state,r.id());
         return find(r.id());
@@ -72,18 +78,43 @@ class Ledger {
     Dashboard read(String actor) {
         boolean supervisor = Set.of("admin","manager").contains(actor);
         var rows=db.query("""
-            select * from document where kind not in ('employee','purchase','expense','lead') or owner=? or ?
-            order by id desc""",MAPPER,actor,supervisor).stream().map(r -> r.mask(actor)).toList();
+            select * from document where ? or owner=? or (
+                kind not in ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact')
+                and (kind <> 'article' or status='已发布'))
+                or (kind='ticket' and ?='sales') or (kind='payment' and parent_id in
+                    (select id from document where kind='purchase' and owner=?))
+            order by id desc""",MAPPER,supervisor,actor,actor,actor).stream().map(r -> r.mask(actor)).toList();
         List<Event> events=db.query("""
             select actor,action,record_id,happened_at from event_log where actor=? or ? order by id desc limit 100""",
             (rs,i) -> new Event(rs.getString(1),rs.getString(2),rs.getLong(3),rs.getObject(4,OffsetDateTime.class)),actor,supervisor);
         long onHand=rows.stream().filter(r -> r.kind().equals("lot") && !r.status().equals("待入库")).mapToLong(Row::qty).sum();
-        return new Dashboard(rows,Map.of(
+        Map<String,Long> metrics=new LinkedHashMap<>(Map.of(
             "orders",rows.stream().filter(r->r.kind().equals("order")).count(),"ordered",sum(rows,"order"),
             "produced",sum(rows,"batch"),"passed",sum(rows,"lot"),"rejected",sum(rows,"reject"),
             "stock",onHand-sum(rows,"shipment"),"shipped",sum(rows,"shipment"),
-            "openRepairs",rows.stream().filter(r->r.status().equals("待维修")).count(),
-            "pending",rows.stream().filter(r->r.status().equals("待审批")).count()),events);
+            "openRepairs",count(rows,"repair","待维修"),
+            "pending",rows.stream().filter(r->Set.of("待审批","待初审","待复核").contains(r.status())).count()));
+        metrics.put("signed",sum(rows,"freight","已签收"));
+        metrics.put("inTransit",sum(rows,"freight","运输中"));
+        metrics.put("shortfall",metrics.get("ordered")-metrics.get("shipped"));
+        metrics.put("closed",count(rows,"order","已结单"));
+        metrics.put("lines",count(rows,"line","可排程"));
+        metrics.put("awaitingPlan",count(rows,"order","待排产"));
+        metrics.put("products",count(rows,"product","已发布"));
+        metrics.put("devices",count(rows,"device","监测中"));
+        metrics.put("alarms",count(rows,"reading","超限"));
+        metrics.put("articles",count(rows,"article","已发布"));
+        metrics.put("tickets",count(rows,"ticket","待解答"));
+        metrics.put("review",rows.stream().filter(r->r.status().equals("待复核")).count());
+        metrics.put("receipts",count(rows,"receipt","已登记"));
+        metrics.put("payments",count(rows,"payment","已登记"));
+        return new Dashboard(rows,metrics,events);
+    }
+    private static long count(List<Row> rows,String kind,String status) {
+        return rows.stream().filter(r->kind.equals(r.kind()) && status.equals(r.status())).count();
+    }
+    private static long sum(List<Row> rows,String kind,String status) {
+        return rows.stream().filter(r->kind.equals(r.kind()) && status.equals(r.status())).mapToLong(Row::qty).sum();
     }
     private static long sum(List<Row> rows,String kind) {
         return rows.stream().filter(r -> r.kind().equals(kind)).mapToLong(Row::qty).sum();

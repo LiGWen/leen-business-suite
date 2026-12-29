@@ -16,6 +16,7 @@ import {
   roles,
   kinds,
   modules,
+  groups,
   metrics,
   cards,
   actions,
@@ -66,6 +67,33 @@ function remaining(r: Row) {
     data.value.records.filter((x) => x.parentId === r.id && x.kind === child).reduce((a, x) => a + x.qty, 0)
   )
 }
+const progress = computed(() => {
+  const index = new Map(data.value.records.map((r) => [r.id, r]))
+  const totals = new Map<number, { shipped: number; signed: number }>()
+  for (const row of index.values()) {
+    if (row.kind !== 'shipment' && !(row.kind === 'freight' && row.status === '已签收')) continue
+    let parent: Row | undefined = row
+    while (parent?.parentId && parent.kind !== 'order') parent = index.get(parent.parentId)
+    if (parent?.kind !== 'order') continue
+    const current = totals.get(parent.id) ?? { shipped: 0, signed: 0 }
+    current[row.kind === 'shipment' ? 'shipped' : 'signed'] += row.qty
+    totals.set(parent.id, current)
+  }
+  return totals
+})
+function due(row: Row) {
+  const paid = data.value.records
+    .filter((r) => r.parentId === row.id && ['payment', 'receipt'].includes(r.kind))
+    .reduce((sum, r) => sum + Math.round(r.amount * 100), 0)
+  return (Math.round(row.amount * 100) - paid) / 100
+}
+function quantity(r: Row) {
+  if (r.kind === 'product') return 'V' + r.qty
+  if (r.kind === 'device') return '上限 ' + number(r.qty)
+  if (r.kind === 'line') return number(r.qty) + ' 件/天'
+  if (r.kind === 'reading') return '读数 ' + number(r.qty)
+  return r.qty ? number(r.qty) : r.amount ? '' : '—'
+}
 const allowed = (name: string) =>
   user.value?.role === 'admin' ||
   actions[name].role === user.value?.role ||
@@ -79,6 +107,9 @@ function rowActions(r: Row) {
       a.status === r.status &&
       (!a.kind || a.kind === r.kind) &&
       allowed(name) &&
+      !(r.status === '待初审' && user.value?.role !== 'manager') &&
+      !(['collect', 'pay'].includes(name) && due(r) <= 0) &&
+      !(name === 'closeOrder' && progress.value.get(r.id)?.signed !== r.qty) &&
       !(a.area === 'bip' && user.value?.username === r.owner)
     )
   })
@@ -180,9 +211,10 @@ function close() {
 }
 function save() {
   run(async () => {
-    if (active.value === 'ask') {
-      const result = await api<{ answer: string; mode: string }>('ask', form.value)
-      answer.value = (result.mode === 'local' ? '本地统计' : 'Spring AI') + ' · ' + result.answer
+    if (['ask', 'support'].includes(active.value)) {
+      const result = await api<{ answer: string; mode: string }>(active.value, form.value)
+      const local = active.value === 'support' ? '本地检索' : '本地统计'
+      answer.value = (result.mode === 'local' ? local : 'Spring AI') + ' · ' + result.answer
       close()
       return
     }
@@ -204,7 +236,7 @@ const lineage = computed(() => {
   }
   return out
 })
-const pipeline = ['ordered', 'produced', 'passed', 'shipped']
+const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
 </script>
 <template>
   <div v-if="!ready" class="loading">正在连接工作台…</div>
@@ -245,10 +277,8 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
     <aside>
       <div class="brand"><Layers3 /> Leen 智造</div>
       <nav aria-label="业务模块">
-        <template v-for="(m, i) in modules" :key="m.key"
-          ><small v-if="[0, 5, 8].includes(i)">{{
-            i === 0 ? '销售与制造' : i === 5 ? '企业运营' : '管理与洞察'
-          }}</small>
+        <template v-for="m in modules" :key="m.key">
+          <small v-if="groups[m.key]">{{ groups[m.key] }}</small>
           <button
             :data-module="m.key"
             :aria-current="m.key === key ? 'page' : undefined"
@@ -258,7 +288,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
           </button></template
         >
       </nav>
-      <div class="foot">LEEN SUITE　/　0.1</div>
+      <div class="foot">LEEN SUITE　/　0.2</div>
     </aside>
     <main>
       <header>
@@ -276,14 +306,22 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
             <h1>{{ area.label }}</h1>
             <p>{{ area.hint }}</p>
           </div>
-          <button
-            v-if="area.create && allowed(area.create)"
-            :data-action="area.create"
-            class="primary"
-            @click="open(area.create)"
-          >
-            <Sparkles v-if="key === 'bi'" /><Plus v-else />{{ actions[area.create].name }}
-          </button>
+          <div class="controls">
+            <template v-if="key === 'ai'">
+              <button v-if="allowed('article')" data-action="article" @click="open('article')">
+                撰写知识
+              </button>
+              <button v-if="allowed('ticket')" data-action="ticket" @click="open('ticket')">转人工</button>
+            </template>
+            <button
+              v-if="area.create && allowed(area.create)"
+              :data-action="area.create"
+              class="primary"
+              @click="open(area.create)"
+            >
+              <Sparkles v-if="['bi', 'ai'].includes(key)" /><Plus v-else />{{ actions[area.create].name }}
+            </button>
+          </div>
         </div>
         <p v-if="error && !modal?.open" role="alert" class="error">{{ error }}</p>
         <p v-if="notice" role="status" class="note">{{ notice }}</p>
@@ -306,7 +344,9 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
             <span>{{ metrics[k] }}</span>
             <div class="track">
               <div
-                :style="{ width: `${(100 * data.metrics[k]) / Math.max(1, data.metrics.ordered)}%` }"
+                :style="{
+                  width: `${(100 * data.metrics[k]) / Math.max(1, data.metrics.ordered, data.metrics.produced)}%`,
+                }"
               ></div>
             </div>
             <b>{{ data.metrics[k] }}</b>
@@ -360,8 +400,26 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
                     ><span class="detail">{{ r.detail }}</span>
                   </td>
                   <td>
-                    {{ r.qty ? number(r.qty) : r.amount ? '' : '—'
-                    }}<small v-if="r.amount">¥ {{ number(r.amount) }}</small>
+                    {{ quantity(r) }}<small v-if="r.amount">¥ {{ number(r.amount) }}</small>
+                    <template v-if="key === 'oms'">
+                      <small
+                        >已发 {{ progress.get(r.id)?.shipped ?? 0 }} · 签收
+                        {{ progress.get(r.id)?.signed ?? 0 }}</small
+                      >
+                      <progress
+                        :max="r.qty"
+                        :value="progress.get(r.id)?.signed ?? 0"
+                        aria-label="签收进度"
+                      ></progress>
+                    </template>
+                    <small
+                      v-if="
+                        key === 'erp' &&
+                        ((r.status === '已到货' && r.kind === 'purchase') ||
+                          (r.status === '已结单' && allowed('collect')))
+                      "
+                      >未结 ¥ {{ number(due(r)) }}</small
+                    >
                     <small v-if="r.status === '生产中' || r.status === '已入库'"
                       >剩余 {{ remaining(r) }}</small
                     >
@@ -416,7 +474,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
           ><section class="panel info">
             <h2>岗位与组织分工</h2>
             <p>
-              销售负责商机；生产负责工单与设备；质检和仓储分别放行和发货。行政采购维护人事、采购，经理审批。管理员可办理全部业务但不能自审。访客只读。
+              销售负责商机；生产负责工单与设备；质检和仓储分别放行和发货。行政采购维护人事、采购。双审由经理初审、管理员复核，任何人都不能自审。访客只读。
             </p>
           </section>
           <section class="panel info">
@@ -436,14 +494,16 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
       <template v-if="active === 'trace'"
         ><div v-for="r in lineage" :key="r.id" class="trace">
           <strong>{{ kinds[r.kind] }} #{{ r.id }} · {{ r.title }}</strong>
-          <p>{{ r.detail }} · {{ r.status }} · {{ r.qty }} 件</p>
+          <p>{{ r.detail }} · {{ r.status }} · {{ quantity(r) }}</p>
           <small>{{ time(r.createdAt) }} · {{ roles[r.owner] }}</small>
         </div></template
       >
       <form v-else-if="config" @submit.prevent="save">
         <p v-if="current">
           #{{ current.id }} {{ current.title }} · {{ current.status }}<br />{{ current.detail }}
-          <span v-if="current.qty">× {{ current.qty }}</span>
+          <span v-if="current.qty"> · {{ quantity(current) }}</span>
+          <span v-if="current.amount"> · ¥ {{ number(current.amount) }}</span>
+          <span v-if="['collect', 'pay'].includes(active)"> · 未结 ¥ {{ number(due(current)) }}</span>
         </p>
         <p v-if="config.help">{{ config.help }}</p>
         <p v-if="current && ['report', 'ship'].includes(active)">剩余可操作 {{ remaining(current) }} 件</p>
@@ -453,8 +513,18 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped']
             v-if="k === 'qty' || k === 'amount'"
             type="number"
             :step="k === 'qty' ? 1 : 0.01"
-            :min="k === 'amount' ? 0.01 : active === 'inspect' ? 0 : 1"
-            :max="current ? (active === 'inspect' ? current.qty : remaining(current)) : undefined"
+            :min="k === 'amount' ? 0.01 : ['inspect', 'sample'].includes(active) ? 0 : 1"
+            :max="
+              current
+                ? active === 'inspect'
+                  ? current.qty
+                  : ['collect', 'pay'].includes(active)
+                    ? due(current)
+                    : active === 'sample'
+                      ? 2147483647
+                      : remaining(current)
+                : undefined
+            "
             required
             :name="k"
             v-model.number="form[k as Field]"

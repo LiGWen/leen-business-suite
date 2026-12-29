@@ -33,6 +33,7 @@ services:
       LEEN_PASSWORD_VIEWER: ${LEEN_PASSWORD_VIEWER:-${LEEN_DEMO_PASSWORD:-}}
       LEEN_HTTPS: ${LEEN_HTTPS:-false}
       LEEN_CHAT: ${LEEN_CHAT:-none}
+      LEEN_SUPPORT_AI: ${LEEN_SUPPORT_AI:-false}
       LEEN_MODEL: ${LEEN_MODEL:-gpt-4o-mini}
       LEEN_AI_URL: ${LEEN_AI_URL:-https://api.openai.com}
       SPRING_AI_OPENAI_API_KEY: ${SPRING_AI_OPENAI_API_KEY:-}

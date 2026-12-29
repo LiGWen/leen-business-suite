@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Exercise the real Spring AI HTTP client against a loopback fixture, never a paid model. */
 @SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:chat;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
-        "LEEN_DEMO_PASSWORD=isolated-test-only","spring.ai.model.chat=openai","spring.ai.openai.api-key=local-fixture"})
+        "LEEN_DEMO_PASSWORD=isolated-test-only","spring.ai.model.chat=openai","LEEN_SUPPORT_AI=true","spring.ai.openai.api-key=local-fixture"})
 class ChatTest {
     static HttpServer fixture;
     static final AtomicReference<String> request=new AtomicReference<>();
@@ -39,6 +39,17 @@ class ChatTest {
         properties.add("spring.ai.openai.base-url",()->"http://127.0.0.1:"+fixture.getAddress().getPort());
     }
     @AfterAll static void close(){fixture.stop(0);}
+    @Test void supportSendsOnlyTheSelectedPublishedAnswer() throws Exception {
+        Row article=workflow.execute("manager",new Command("article",null,"物流查询","核对签收单",null,null));
+        workflow.execute("manager",new Command("release",article.id(),null,null,null,null));
+        workflow.execute("manager",new Command("article",null,"物流查询","保密草稿",null,null));
+        workflow.execute("office",new Command("ticket",null,"物流查询","内部工单",null,null));
+        var reply=api.support(()->"manager",new SuiteApi.Question("怎么查询物流？"));
+        assertThat(reply.mode()).isEqualTo("spring-ai");
+        assertThat(reply.answer()).contains("来源 #"+article.id());
+        String messages=new ObjectMapper().readTree(request.get()).path("messages").toString();
+        assertThat(messages).contains("核对签收单","怎么查询物流").doesNotContain("保密草稿","内部工单");
+    }
     @Test void chatReceivesMetricsButNotPersonnelFiles() throws Exception {
         workflow.execute("office",new Command("hire",null,"隐私测试员工","示例部门",null,null));
         var reply=api.ask(()->"admin",new SuiteApi.Question("库存情况"));
