@@ -8,9 +8,9 @@
     <version>3.5.16</version>
     <relativePath/>
   </parent>
-  <groupId>com.ligwen</groupId>
+  <groupId>com.leen</groupId>
   <artifactId>leen-parent</artifactId>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
   <packaging>pom</packaging>
 
   <!-- 聚合工程只管理版本与构建顺序，业务依赖由各子模块显式声明。 -->

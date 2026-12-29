@@ -45,6 +45,6 @@
 
 ## 源码导读与适用边界
 
-- [MaterialRequirements](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/MaterialRequirements.java) 的 `balances` 计算看板；[Materials.java](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/Materials.java) 的 `reserve` 在事务内重新核对可用量，`issue` 将预留转为已领，`recover` 区分返工和补产。
-- [Planning.java](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/Planning.java) 让手工和自动排产共用库存校验；[FlowTest.java](../backend/leen-app/src/test/java/com/ligwen/suite/app/FlowTest.java) 验证并发争料、多项用料不足回滚和历史版本补产。
+- [MaterialRequirements](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/MaterialRequirements.java) 的 `balances` 计算看板；[Materials.java](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/Materials.java) 的 `reserve` 在事务内重新核对可用量，`issue` 将预留转为已领，`recover` 区分返工和补产。
+- [Planning.java](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/Planning.java) 让手工和自动排产共用库存校验；[FlowTest.java](../backend/leen-app/src/test/java/com/leen/suite/app/FlowTest.java) 验证并发争料、多项用料不足回滚和历史版本补产。
 - 本课示例按件和单层清单管理。[第五课](finance.md) 演示多级展开；目前不包含独立半成品库存、替代料、分仓、领退料、原料批次分摊、损耗率或供应提前期。纯文本产品或未匹配到版本的手工工单保留旧流程，不强制领料。实际投产前需确认主数据完整性，不能把看板没有缺口等同于所有订单均可开工。

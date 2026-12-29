@@ -46,7 +46,7 @@
 
 ## v0.6 模块化升级
 
-从 v0.5 升级只改变工程和打包路径，V1–V5 脚本原样迁入 [leen-app](../backend/leen-app/src/main/resources/db/migration)，无新表。先停服务备份数据库，仍从仓库根启动，确认 data/ 指向原演示目录。部署时替换为下方新路径的可执行 JAR，不要把子模块的普通 JAR 单独部署。IDE 导入根 pom.xml，重新加载 Maven，主类为 com.ligwen.suite.Application。详见[模块开发指南](modules.md)。
+从 v0.5 升级只改变工程和打包路径，V1–V5 脚本原样迁入 [leen-app](../backend/leen-app/src/main/resources/db/migration)，无新表。先停服务备份数据库，仍从仓库根启动，确认 data/ 指向原演示目录。部署时替换为下方新路径的可执行 JAR，不要把子模块的普通 JAR 单独部署。IDE 导入根 pom.xml，重新加载 Maven，主类为 com.leen.suite.Application。详见[模块开发指南](modules.md)。
 
 ## v0.7 客户、工单与库存升级
 
@@ -58,8 +58,8 @@
 
 - 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
 
-- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.7.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.7.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.8.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.8.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
 - `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V7，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。

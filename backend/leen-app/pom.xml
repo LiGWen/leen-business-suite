@@ -1,56 +1,56 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.ligwen</groupId>
+    <groupId>com.leen</groupId>
     <artifactId>leen-parent</artifactId>
-    <version>0.7.0</version>
+    <version>0.8.0</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>leen-app</artifactId>
   <dependencies>
     <!-- 只有启动工程负责装配完整套件。 -->
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-kernel</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-identity</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-crm</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-manufacturing</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-operations</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-fulfillment</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-finance</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-reporting</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.ligwen</groupId>
+      <groupId>com.leen</groupId>
       <artifactId>leen-ai</artifactId>
       <version>${project.version}</version>
     </dependency>

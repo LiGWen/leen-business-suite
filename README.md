@@ -12,7 +12,7 @@
 
 [第五课：多级用料、订单成本和财务核对](docs/finance.md) · [第四课：物料需求计划（MRP）与返工实操](docs/materials.md) · [分支与版本维护](docs/branches.md)
 
-[第一课：基础操作](docs/handbook.md) · [第二课：补产与扩展模块](docs/advanced.md) · [市场选型](docs/market.md) · [技术与部署](docs/operations.md) · [操作视频目录](docs/videos/) · [自动构建](https://github.com/LiGWen/leen-business-suite/actions/workflows/verify.yml)
+[第一课：基础操作](docs/handbook.md) · [第二课：补产与扩展模块](docs/advanced.md) · [市场选型](docs/market.md) · [技术与部署](docs/operations.md) · [操作视频目录](docs/videos/) · [自动构建](.github/workflows/verify.yml)
 
 ![订单管理：100 件已经发货并签收](docs/oms.png)
 
@@ -30,7 +30,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar backend/leen-app/target/leen-suite-0.7.0.jar
+java -jar backend/leen-app/target/leen-suite-0.8.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。

@@ -65,7 +65,7 @@ const {
           </button>
         </template>
       </nav>
-      <div class="foot">LEEN SUITE　/　0.7</div>
+      <div class="foot">LEEN SUITE　/　0.8</div>
     </aside>
     <main>
       <header>

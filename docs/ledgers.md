@@ -36,20 +36,20 @@
 
 ## 4. 在 IDEA 跟一次请求
 
-先读[第七课](modules.md)了解项目导入方式。以下路径都位于 [CRM 源码包](../backend/leen-crm/src/main/java/com/ligwen/suite/crm) 下：
+先读[第七课](modules.md)了解项目导入方式。以下路径都位于 [CRM 源码包](../backend/leen-crm/src/main/java/com/leen/suite/crm) 下：
 
 - 查档案：从 [CustomerPanel.vue](../web/src/features/crm/CustomerPanel.vue) 到 `controller/CustomerController`，再到 `application/CustomerQuery`。控制器处理 HTTP 参数，应用服务检查权限，`repository/CustomerDirectory` 定义查询能力。`infrastructure/JdbcCustomerDirectory` 分开汇总跟进与合同再关联客户，避免两张明细表直接连接造成金额重复。
 - 建商机：`application/Sales.create` 构造 `domain/Opportunity`，校验产品、数量和金额。`repository/SalesRepository` 是写入接口；`infrastructure/JdbcSalesRepository` 负责查找或创建客户。首次并发录入用定义锁串行复查，数据库另有唯一约束。
-- 点成交：在 `Sales.update` 和 `JdbcSalesRepository.convert` 下断点。先锁原商机并验证经办权；生成订单只使用原商机编号和实际经办人，数量和金额从数据库报价复制。状态、合同和审计在 [Workflow](../backend/leen-app/src/main/java/com/ligwen/suite/app/Workflow.java) 同一事务提交。
-- 查工单：[WorkOrders](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/repository/WorkOrders.java) 统一创建手工排产、自动排程、返工和补产工单。[StockLedger](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/repository/StockLedger.java) 追加库存流水；[MovementType](../backend/leen-manufacturing/src/main/java/com/ligwen/suite/manufacturing/domain/MovementType.java) 校验来源和正负号。
+- 点成交：在 `Sales.update` 和 `JdbcSalesRepository.convert` 下断点。先锁原商机并验证经办权；生成订单只使用原商机编号和实际经办人，数量和金额从数据库报价复制。状态、合同和审计在 [Workflow](../backend/leen-app/src/main/java/com/leen/suite/app/Workflow.java) 同一事务提交。
+- 查工单：[WorkOrders](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/repository/WorkOrders.java) 统一创建手工排产、自动排程、返工和补产工单。[StockLedger](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/repository/StockLedger.java) 追加库存流水；[MovementType](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/domain/MovementType.java) 校验来源和正负号。
 
-[架构测试](../backend/leen-app/src/test/java/com/ligwen/suite/app/ModuleBoundariesTest.java) 同时验证 Maven 模块间和 CRM 包内的依赖方向。比如控制器不能绕过应用服务直接引用持久化实现，CRM 中的 JDBC 访问只能放到 `infrastructure`。其他业务域按实际复杂度逐步分层，不要求每个菜单都建五个空目录。
+[架构测试](../backend/leen-app/src/test/java/com/leen/suite/app/ModuleBoundariesTest.java) 同时验证 Maven 模块间和 CRM 包内的依赖方向。比如控制器不能绕过应用服务直接引用持久化实现，CRM 中的 JDBC 访问只能放到 `infrastructure`。其他业务域按实际复杂度逐步分层，不要求每个菜单都建五个空目录。
 
 ## 5. 升级时核对什么？
 
 [数据库迁移目录](../backend/leen-app/src/main/resources/db/migration) 里的 V6 将旧商机、跟进、订单和工单回填到 `crm_opportunity`、`crm_follow_up`、`sales_order`、`mes_work_order`，并生成 `crm_customer`。公共 `document` 继续保存单号、状态、经办人、父单与创建时间。新单据的专属业务字段以专表为准，旧查询应改读 `document_read` 视图。没有商机的旧独立订单仍保留。V7 从实际收发单据补建 `inventory_movement`，`raw_balance` 为排产和需求看板提供同一套余额。
 
-只在隔离副本中执行以下只读核对。第一条结果应与升级前按类型汇总的数量和金额一致；第二条核对原料可用量；第三条按品名计算成品净库存。原始业务测试和校验数据见 [UpgradeTest](../backend/leen-app/src/test/java/com/ligwen/suite/app/UpgradeTest.java)。
+只在隔离副本中执行以下只读核对。第一条结果应与升级前按类型汇总的数量和金额一致；第二条核对原料可用量；第三条按品名计算成品净库存。原始业务测试和校验数据见 [UpgradeTest](../backend/leen-app/src/test/java/com/leen/suite/app/UpgradeTest.java)。
 
 ```sql
 SELECT kind, COUNT(*), SUM(qty), SUM(amount) FROM document_read
