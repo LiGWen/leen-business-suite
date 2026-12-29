@@ -55,6 +55,7 @@ class FlowTest {
         );
         db.update("delete from event_log");
         db.update("delete from document");
+        db.update("delete from crm_customer");
     }
 
     Row run(String actor, String action, Long id, int count) {
@@ -86,6 +87,61 @@ class FlowTest {
         AccessPolicy.ROLES.forEach(role -> writes.addAll(AccessPolicy.actions(role)));
         writes.removeAll(List.of("ask", "support"));
         assertThat(registry.names()).containsExactlyInAnyOrderElementsOf(writes);
+    }
+
+    @Test
+    void parallelFirstQuotesReuseOneCustomer() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            Callable<Row> quote = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                return run("sales", "lead", null, 3);
+            };
+            var one = pool.submit(quote);
+            var two = pool.submit(quote);
+            assertThat(one.get(10, TimeUnit.SECONDS).id()).isNotEqualTo(two.get(10, TimeUnit.SECONDS).id());
+        }
+        assertThat(db.queryForObject("select count(*) from crm_customer", Integer.class)).isEqualTo(1);
+        assertThat(db.queryForObject("select count(*) from crm_opportunity", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void inventoryLedgerTracksOnlyActualMovementsAndSeparatesSameNamedProducts(
+        @Autowired com.ligwen.suite.manufacturing.repository.StockLedger ledger
+    ) {
+        var product = command("factory", "product", null, "AX-07", "试制", 0, "0");
+        var part = command("factory", "component", product.id(), "AX-07", "同名原料", 2, "0");
+        run("factory", "publish", product.id(), 0);
+        var raw = deliver(part, 10);
+        assertThat(ledger.recent("", 0, 10)).isEmpty();
+        run("warehouse", "receiveRaw", raw.id(), 0);
+        var lead = command("sales", "lead", null, "客户", "AX-07", 4, "100");
+        var order = run("sales", "win", lead.id(), 0);
+        var work = run("factory", "plan", order.id(), 0);
+        assertThat(ledger.availableRaw("AX-07")).isEqualTo(2);
+        assertThat(ledger.recent("ax-07", 0, 10)).hasSize(1);
+        run("warehouse", "issue", work.id(), 0);
+        assertThat(ledger.availableRaw("AX-07")).isEqualTo(2);
+        run("factory", "start", work.id(), 0);
+        var batch = run("factory", "report", work.id(), 4);
+        run("quality", "inspect", batch.id(), 4);
+        var lot = first("lot");
+        run("warehouse", "receive", lot.id(), 0);
+        run("warehouse", "ship", lot.id(), 3);
+        assertThatThrownBy(() -> run("warehouse", "ship", lot.id(), 2)).isInstanceOf(ResponseStatusException.class);
+        assertThat(ledger.recent("", 0, 10))
+            .extracting(m -> m.delta())
+            .containsExactly(-3, 4, -8, 10);
+        assertThat(ledger.recent("", 0, 10)).allMatch(m -> "warehouse".equals(m.actor()) && m.at() != null);
+        assertThat(ledger.availableRaw(lot.title())).isEqualTo(2);
+        assertThat(stock("AX-07").onHand()).isEqualTo(2);
+        assertThat(query.read("warehouse").metrics()).containsEntry("stock", 1L);
+        assertThat(
+            db.queryForObject("select sum(qty) from document where kind in ('lead','order','work')", Long.class)
+        ).isZero();
+        assertThat(
+            db.queryForObject("select planned_units from mes_work_order where order_id=?", Integer.class, order.id())
+        ).isEqualTo(4);
     }
 
     @Test

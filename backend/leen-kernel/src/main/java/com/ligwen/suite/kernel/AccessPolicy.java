@@ -98,6 +98,22 @@ public final class AccessPolicy {
         return modules;
     }
 
+    /** 台账是模块内独立的只读权限，不从菜单可见性或写权限推导。 */
+    public static Set<String> ledgers(String role) {
+        if (isSupervisor(role)) return Set.of("customers", "movements");
+        return switch (role) {
+            case "sales" -> Set.of("customers");
+            case "warehouse" -> Set.of("movements");
+            default -> Set.of();
+        };
+    }
+
+    public static String requireLedger(String actor, String name) {
+        String role = roleOf(actor);
+        if (!ledgers(role).contains(name)) throw forbidden();
+        return role;
+    }
+
     public static boolean isSupervisor(String role) {
         return role.equals("admin") || role.equals("manager");
     }

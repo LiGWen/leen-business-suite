@@ -19,6 +19,98 @@ import org.springframework.transaction.support.TransactionTemplate;
 class UpgradeTest {
 
     @Test
+    void upgradeFromV5PreservesCustomersContractsAndPhysicalMovements() throws Exception {
+        var source = new DriverManagerDataSource(
+            "jdbc:h2:mem:v5upgrade;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
+            "sa",
+            ""
+        );
+        try (var connection = source.getConnection()) {
+            verifyV5Upgrade(source);
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(
+        named = "TEST_DB_URL",
+        matches = "jdbc:postgresql://.+/leen_ci_test"
+    )
+    void postgresUpgradeUsesSeparateTemporarySchema() {
+        String url = System.getenv("TEST_DB_URL");
+        String schema = "upgrade_" + java.util.UUID.randomUUID().toString().replace("-", "");
+        var source = new DriverManagerDataSource(url, System.getenv("TEST_DB_USER"), System.getenv("TEST_DB_PASSWORD"));
+        var db = new JdbcTemplate(source);
+        db.execute("create schema " + schema);
+        try {
+            var isolated = new DriverManagerDataSource(
+                url + "?currentSchema=" + schema,
+                source.getUsername(),
+                source.getPassword()
+            );
+            verifyV5Upgrade(isolated);
+        } finally {
+            db.execute("drop schema " + schema + " cascade");
+        }
+    }
+
+    private void verifyV5Upgrade(DriverManagerDataSource source) {
+        Flyway.configure().dataSource(source).target("5").load().migrate();
+        var db = new JdbcTemplate(source);
+        db.update(
+            """
+            insert into document(kind,title,detail,qty,amount,status,parent_id,owner) values
+              ('lead','南山','阀体',4,1200.05,'已成交',null,'sales'),
+              ('contact','南山','确认图纸',0,0,'已跟进',1,'sales'),
+              ('order','南山','阀体',4,1200.05,'已排产',1,'admin'),
+              ('work','阀体','订单 #3',4,0,'已完工',3,'factory'),
+              ('lead','南山','阀芯',3,70,'跟进中',null,'sales'),
+              ('lead','南山','阀芯',3,70,'跟进中',null,'admin'),
+              ('batch','阀体','订单 #3',4,0,'已检',4,'factory'),
+              ('lot','阀体','订单 #3',4,0,'已入库',7,'quality'),
+              ('shipment','阀体','订单 #3',3,0,'已派车',8,'warehouse'),
+              ('raw','A','收料',9,0,'已收料',null,'office'),
+              ('allocation','A','领料',2,0,'已领用',4,'factory'),
+              ('allocation','A','预留',1,0,'已预留',4,'factory'),
+              ('raw','A','在途',5,0,'待收料',null,'office')"""
+        );
+        db.update(
+            """
+            insert into event_log(actor,action,record_id,note) values
+                ('warehouse','issue',4,''),('warehouse','ship',9,''),('warehouse','receiveRaw',10,'')"""
+        );
+        var flyway = Flyway.configure().dataSource(source).load();
+        flyway.migrate();
+        assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(db.queryForObject("select count(*) from crm_customer", Integer.class)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from crm_opportunity", Integer.class)).isEqualTo(3);
+        assertThat(
+            db.queryForObject(
+                "select count(*) from (select * from document except select * from document_read) diff",
+                Integer.class
+            )
+        ).isZero();
+        assertThat(
+            db.queryForObject(
+                "select account_owner from sales_order s join crm_customer c on s.customer_id=c.id where document_id=3",
+                String.class
+            )
+        ).isEqualTo("sales");
+        assertThat(db.queryForObject("select order_id from mes_work_order where document_id=4", Long.class)).isEqualTo(
+            3L
+        );
+        assertThat(
+            db.queryForList("select units_delta from inventory_movement order by source_id", Integer.class)
+        ).containsExactly(4, -3, 9, -2);
+        assertThat(
+            db.queryForObject("select operator_name from inventory_movement where source_id=11", String.class)
+        ).isEqualTo("warehouse");
+        assertThat(
+            db.queryForObject("select operator_name from inventory_movement where source_id=8", String.class)
+        ).isNull();
+        assertThat(new com.ligwen.suite.manufacturing.repository.StockLedger(db).availableRaw("A")).isEqualTo(6L);
+    }
+
+    @Test
     void upgradingV4KeepsBuiltInOwnersAndDoesNotGrantLoginsToEmployees() throws Exception {
         var source = new DriverManagerDataSource(
             "jdbc:h2:mem:v4upgrade;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",

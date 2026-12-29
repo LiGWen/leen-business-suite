@@ -9,13 +9,8 @@ final class DashboardMetrics {
 
     private DashboardMetrics() {}
 
-    /** 数量按可见记录累计；预留与在库分开，待入库批次不计入库存。 */
-    static Map<String, Long> calculate(List<Row> rows, List<MaterialBalance> materials) {
-        long onHand = rows
-            .stream()
-            .filter(r -> r.kind().equals("lot") && !r.status().equals("待入库"))
-            .mapToLong(Row::qty)
-            .sum();
+    /** 成品余额来自实物流水，不把尚未入库的合格批算进可发库存。 */
+    static Map<String, Long> calculate(List<Row> rows, List<MaterialBalance> materials, long finishedOnHand) {
         Map<String, Long> metrics = new LinkedHashMap<>(
             Map.of(
                 "orders",
@@ -32,7 +27,7 @@ final class DashboardMetrics {
                 "rejected",
                 sum(rows, "reject"),
                 "stock",
-                onHand - sum(rows, "shipment"),
+                finishedOnHand,
                 "shipped",
                 sum(rows, "shipment"),
                 "openRepairs",

@@ -53,6 +53,7 @@ class DirectoryTest {
         );
         db.update("delete from event_log");
         db.update("delete from document");
+        db.update("delete from crm_customer");
         db.update("delete from identity_event");
         db.update("delete from staff_account");
         db.update("delete from department");
@@ -90,6 +91,74 @@ class DirectoryTest {
 
     private ResultActions act(MockHttpSession session, Object body) throws Exception {
         return send(post("/api/actions").session(session), body);
+    }
+
+    @Test
+    void customerLedgerSeparatesAccountsAndCountsEachContractOnce() throws Exception {
+        create("staff.one", "sales").andExpect(status().isOk());
+        var staff = login("staff.one", password);
+        var sales = login("sales", "isolated-test-only");
+        var quote = Map.of("action", "lead", "title", "客户甲", "detail", "夹具", "qty", 4, "amount", 1200);
+        act(staff, quote).andExpect(status().isOk());
+        long id = db.queryForObject("select document_id from crm_opportunity", Long.class);
+        for (String text : java.util.List.of("确认图纸", "小批试制")) {
+            act(staff, Map.of("action", "follow", "id", id, "detail", text)).andExpect(status().isOk());
+        }
+        // 管理员代办不能改变客户归属，也不能用请求中的数量或价格覆盖报价。
+        act(admin, Map.of("action", "win", "id", id, "qty", 1, "amount", 2))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.qty").value(4))
+            .andExpect(jsonPath("$.amount").value(1200));
+        act(staff, quote).andExpect(status().isOk());
+        act(sales, quote).andExpect(status().isOk());
+        String path = "/api/crm/customers";
+        mvc.perform(get(path).session(staff).param("keyword", "户甲"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.records.length()").value(1))
+            .andExpect(jsonPath("$.records[0].owner").value("staff.one"))
+            .andExpect(jsonPath("$.records[0].opportunities").value(2))
+            .andExpect(jsonPath("$.records[0].active").value(1))
+            .andExpect(jsonPath("$.records[0].followUps").value(2))
+            .andExpect(jsonPath("$.records[0].orders").value(1))
+            .andExpect(jsonPath("$.records[0].contractAmount").value(1200));
+        mvc.perform(get(path).session(sales))
+            .andExpect(jsonPath("$.records.length()").value(1))
+            .andExpect(jsonPath("$.records[0].orders").value(0));
+        mvc.perform(get("/api/state").session(sales)).andExpect(
+            jsonPath("$.records[?(@.kind == 'order')].title", hasItem("客户甲"))
+        );
+        mvc.perform(get(path).session(admin)).andExpect(jsonPath("$.records.length()").value(2));
+        mvc.perform(get(path).session(staff).param("keyword", "%")).andExpect(jsonPath("$.records").isEmpty());
+        mvc.perform(get("/api/wms/movements").session(staff)).andExpect(status().isForbidden());
+        change("staff.one", "warehouse", true);
+        mvc.perform(get(path).session(staff)).andExpect(status().isUnauthorized());
+        var warehouse = login("staff.one", password);
+        mvc.perform(get(path).session(warehouse)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/wms/movements").session(warehouse)).andExpect(status().isOk());
+    }
+
+    @Test
+    void ledgerPagesHaveStableOrderAndValidateBounds() throws Exception {
+        for (int i = 0; i < 11; i++) act(
+            admin,
+            Map.of("action", "lead", "title", "客户" + i, "detail", "夹具", "qty", 1, "amount", 2)
+        ).andExpect(status().isOk());
+        var manager = login("manager", "isolated-test-only");
+        String path = "/api/crm/customers";
+        mvc.perform(get(path).session(manager))
+            .andExpect(jsonPath("$.more").value(true))
+            .andExpect(jsonPath("$.records.length()").value(10))
+            .andExpect(jsonPath("$.records[0].customer").value("客户10"));
+        mvc.perform(get(path).param("page", "2").session(manager))
+            .andExpect(jsonPath("$.more").value(false))
+            .andExpect(jsonPath("$.records.length()").value(1))
+            .andExpect(jsonPath("$.records[0].customer").value("客户0"));
+        for (String endpoint : java.util.List.of(path, "/api/wms/movements")) {
+            mvc.perform(get(endpoint).session(manager).param("page", "0")).andExpect(status().isBadRequest());
+            mvc.perform(get(endpoint).session(manager).param("keyword", "a".repeat(121))).andExpect(
+                status().isBadRequest()
+            );
+        }
     }
 
     @Test

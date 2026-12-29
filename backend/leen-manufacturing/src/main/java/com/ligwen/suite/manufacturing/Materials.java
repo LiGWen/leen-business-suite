@@ -5,6 +5,9 @@ import com.ligwen.suite.kernel.ActionModule;
 import com.ligwen.suite.kernel.Command;
 import com.ligwen.suite.kernel.Ledger;
 import com.ligwen.suite.kernel.Row;
+import com.ligwen.suite.manufacturing.domain.MovementType;
+import com.ligwen.suite.manufacturing.repository.StockLedger;
+import com.ligwen.suite.manufacturing.repository.WorkOrders;
 import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,21 +23,25 @@ class Materials implements ActionModule {
         actions.bind("component", this::component);
         actions.bind("buyMaterial", this::purchase);
         actions.bind("arrive", (c, actor) -> arrive(ledger.lock(c.id(), "purchase", "已通过"), actor));
-        actions.bind("receiveRaw", (c, actor) -> receive(c));
-        actions.bind("issue", (c, actor) -> issue(c));
+        actions.bind("receiveRaw", this::receive);
+        actions.bind("issue", this::issue);
         actions.bind("replace", this::recover);
         actions.bind("rework", this::recover);
     }
 
     private final PurchaseRequest approvals;
 
+    private final WorkOrders workOrders;
+    private final StockLedger stock;
     private final Ledger ledger;
     private final JdbcTemplate db;
 
-    Materials(Ledger ledger, JdbcTemplate db, PurchaseRequest approvals) {
+    Materials(Ledger ledger, JdbcTemplate db, WorkOrders workOrders, StockLedger stock, PurchaseRequest approvals) {
         this.approvals = approvals;
         this.ledger = ledger;
         this.db = db;
+        this.workOrders = workOrders;
+        this.stock = stock;
     }
 
     Row component(Command c, String actor) {
@@ -123,17 +130,21 @@ class Materials implements ActionModule {
         return ledger.move(purchase, "已到货");
     }
 
-    Row receive(Command c) {
+    Row receive(Command c, String actor) {
         ledger.serialize("materials");
-        return ledger.move(ledger.lock(c.id(), "raw", "待收料"), "已收料");
+        Row batch = ledger.move(ledger.lock(c.id(), "raw", "待收料"), "已收料");
+        stock.post(batch, MovementType.RAW_IN, actor);
+        return batch;
     }
 
-    Row issue(Command c) {
+    Row issue(Command c, String actor) {
         Row work = ledger.lock(c.id(), "work", "待领料");
         ledger.serialize("materials");
         var parts = ledger.children(work.id(), "allocation");
         if (parts.isEmpty()) throw Command.invalid("工单没有预留明细");
-        for (Row part : parts) ledger.move(part, "已领用");
+        for (Row part : parts) {
+            stock.post(ledger.move(part, "已领用"), MovementType.RAW_OUT, actor);
+        }
         return ledger.move(work, "待开工");
     }
 
@@ -155,13 +166,7 @@ class Materials implements ActionModule {
             String code = part.getKey();
             long required = (long) work.qty() * part.getValue();
             if (required > Integer.MAX_VALUE) throw Command.invalid("单项用料数量过大，请拆分订单");
-            long available = db.queryForObject(
-                """
-                select coalesce(sum(case when kind='raw' then qty else -qty end),0) from document
-                where title=? and ((kind='raw' and status='已收料') or kind='allocation')""",
-                Long.class,
-                code
-            );
+            long available = stock.availableRaw(code);
             if (available < required) throw Command.invalid(
                 code + " 需 " + required + "，可用 " + available + "，缺 " + (required - available) + "。请先收料"
             );
@@ -187,13 +192,11 @@ class Materials implements ActionModule {
         var versions = db.queryForList("select product_id from work_recipe where work_id=?", Long.class, original.id());
         String mode = rework ? "返工" : "补产";
         ledger.move(reject, "已转" + mode);
-        Row work = ledger.insert(
-            "work",
+        Row work = workOrders.create(
             original.title(),
             "订单 #" + original.parentId() + " · " + mode + "自隔离单 #" + reject.id(),
             reject.qty(),
-            BigDecimal.ZERO,
-            "待开工",
+
             original.parentId(),
             actor
         );

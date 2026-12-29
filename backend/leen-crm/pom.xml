@@ -3,11 +3,15 @@
   <parent>
     <groupId>com.ligwen</groupId>
     <artifactId>leen-parent</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>leen-crm</artifactId>
   <dependencies>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-jdbc</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.ligwen</groupId>
       <artifactId>leen-kernel</artifactId>

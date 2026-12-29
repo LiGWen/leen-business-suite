@@ -10,6 +10,44 @@ import org.junit.jupiter.api.Test;
 class ModuleBoundariesTest {
 
     @Test
+    void crmDomainAndApplicationDoNotDependOnStorageOrControllers() {
+        var classes = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.ligwen.suite.crm");
+        layeredArchitecture()
+            .consideringOnlyDependenciesInAnyPackage("com.ligwen.suite.crm..")
+            .layer("domain")
+            .definedBy("..crm.domain..")
+            .layer("ports")
+            .definedBy("..crm.repository..")
+            .layer("application")
+            .definedBy("..crm.application..")
+            .layer("storage")
+            .definedBy("..crm.infrastructure..")
+            .layer("web")
+            .definedBy("..crm.controller..")
+            .ensureAllClassesAreContainedInArchitecture()
+            .whereLayer("domain")
+            .mayNotAccessAnyLayer()
+            .whereLayer("ports")
+            .mayOnlyAccessLayers("domain")
+            .whereLayer("application")
+            .mayOnlyAccessLayers("domain", "ports")
+            .whereLayer("storage")
+            .mayOnlyAccessLayers("domain", "ports")
+            .whereLayer("web")
+            .mayOnlyAccessLayers("application", "domain")
+            .check(classes);
+        com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
+            .that()
+            .resideOutsideOfPackage("..crm.infrastructure..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework.jdbc..", "java.sql..", "javax.sql..")
+            .check(classes);
+    }
+
+    @Test
     void businessModulesAreIndependentAndOnlyTheAppWiresEverything() {
         var classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)

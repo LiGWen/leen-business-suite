@@ -4,6 +4,7 @@ import com.ligwen.suite.finance.Finance;
 import com.ligwen.suite.kernel.AccessPolicy;
 import com.ligwen.suite.kernel.Row;
 import com.ligwen.suite.manufacturing.MaterialRequirements;
+import com.ligwen.suite.manufacturing.repository.StockLedger;
 import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.jdbc.core.*;
@@ -31,7 +32,7 @@ public class DashboardQuery {
         var rows = db
             .query(
                 """
-                select * from document where ? or (
+                select * from document_read where ? or (
                     kind not in ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact','processing')
                     and (kind <> 'article' or status='已发布'))
                     or (owner=? and (kind in ('expense','ticket')
@@ -63,6 +64,12 @@ public class DashboardQuery {
         );
         var materials = MaterialRequirements.balances(db, rows);
         Finance finance = supervisor ? Finance.read(db, rows) : null;
-        return new Dashboard(rows, DashboardMetrics.calculate(rows, materials), events, materials, finance);
+        return new Dashboard(
+            rows,
+            DashboardMetrics.calculate(rows, materials, StockLedger.finishedOnHand(db)),
+            events,
+            materials,
+            finance
+        );
     }
 }

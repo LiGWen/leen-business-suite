@@ -4,6 +4,7 @@ import com.ligwen.suite.kernel.ActionModule;
 import com.ligwen.suite.kernel.Command;
 import com.ligwen.suite.kernel.Ledger;
 import com.ligwen.suite.kernel.Row;
+import com.ligwen.suite.manufacturing.repository.WorkOrders;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -24,13 +25,15 @@ class Planning implements ActionModule {
 
     private final Materials materials;
 
+    private final WorkOrders workOrders;
     private final Ledger ledger;
     private final JdbcTemplate db;
 
-    Planning(Ledger ledger, JdbcTemplate db, Materials materials) {
+    Planning(Ledger ledger, JdbcTemplate db, WorkOrders workOrders, Materials materials) {
         this.materials = materials;
         this.ledger = ledger;
         this.db = db;
+        this.workOrders = workOrders;
     }
 
     Row product(Command c, String actor) {
@@ -72,13 +75,11 @@ class Planning implements ActionModule {
         var products = ledger.lookup("product", order.detail(), "已发布");
         if (c.action().equals("plan")) {
             ledger.move(order, "已排产");
-            Row work = ledger.insert(
-                "work",
+            Row work = workOrders.create(
                 order.detail().substring(0, Math.min(120, order.detail().length())),
                 "订单 #" + order.id(),
                 order.qty(),
-                BigDecimal.ZERO,
-                "待开工",
+
                 order.id(),
                 actor
             );
@@ -120,13 +121,11 @@ class Planning implements ActionModule {
             product.id() +
             "）";
         ledger.move(order, "已排产");
-        Row work = ledger.insert(
-            "work",
+        Row work = workOrders.create(
             product.title(),
             note,
             order.qty(),
-            BigDecimal.ZERO,
-            "待开工",
+
             order.id(),
             actor
         );

@@ -28,7 +28,14 @@ class AccountController {
 
     record Login(String username, String password) {}
 
-    record Account(String username, String role, String department, Set<String> actions, Set<String> modules) {}
+    record Account(
+        String username,
+        String role,
+        String department,
+        Set<String> actions,
+        Set<String> modules,
+        Set<String> ledgers
+    ) {}
 
     @PostMapping("/login")
     Account login(@RequestBody Login body, HttpServletRequest request, HttpServletResponse response) {
@@ -63,7 +70,8 @@ class AccountController {
             role,
             staff.department(),
             AccessPolicy.actions(role),
-            AccessPolicy.modules(role)
+            AccessPolicy.modules(role),
+            AccessPolicy.ledgers(role)
         );
     }
 

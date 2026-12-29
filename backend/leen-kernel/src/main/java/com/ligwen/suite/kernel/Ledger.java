@@ -11,6 +11,9 @@ public interface Ledger {
     List<Row> children(long id, String kind);
     List<Row> lookup(String kind, String title, String status);
     int remaining(Row parent, String kind);
+    /** 先分配公共单号，再在同一事务中写领域明细。明细写完后才能通过 find 读取。 */
+    long open(String kind, String status, Long parent, String actor, String remark);
+
     Row insert(
         String kind,
         String title,

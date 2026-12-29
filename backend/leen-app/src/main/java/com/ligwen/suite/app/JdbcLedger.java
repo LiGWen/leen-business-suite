@@ -27,9 +27,10 @@ class JdbcLedger implements Ledger {
     @Override
     public Row lock(Long id, String kind, String status) {
         if (id == null) throw Command.invalid("请选择单据");
-        var rows = db.query("select * from document where id=? for update", MAPPER, id);
+        // 只锁真实单据头；关联多个明细表的只读视图不支持跨数据库的 FOR UPDATE。
+        var rows = db.queryForList("select id from document where id=? for update", Long.class, id);
         if (rows.isEmpty()) throw Command.invalid("找不到单据");
-        Row r = rows.getFirst();
+        Row r = find(id);
         if (
             (!kind.equals(r.kind()) && !kind.equals("approval")) || !status.equals(r.status())
         ) throw new ResponseStatusException(HttpStatus.CONFLICT, "单据类型或状态不符，请刷新后重试");
@@ -38,6 +39,28 @@ class JdbcLedger implements Ledger {
 
     @Override
     public Row insert(
+        String kind,
+        String title,
+        String detail,
+        int qty,
+        BigDecimal amount,
+        String state,
+        Long parent,
+        String actor
+    ) {
+        if (TYPED.contains(kind)) throw new IllegalArgumentException("请通过领域仓储创建单据：" + kind);
+        return find(insertHeader(kind, title, detail, qty, amount, state, parent, actor));
+    }
+
+    private static final Set<String> TYPED = Set.of("lead", "contact", "order", "work");
+
+    @Override
+    public long open(String kind, String status, Long parent, String actor, String remark) {
+        if (!TYPED.contains(kind)) throw new IllegalArgumentException("未注册的领域单据：" + kind);
+        return insertHeader(kind, "", remark, 0, BigDecimal.ZERO, status, parent, actor);
+    }
+
+    private long insertHeader(
         String kind,
         String title,
         String detail,
@@ -65,7 +88,7 @@ class JdbcLedger implements Ledger {
             stmt.setString(8, actor);
             return stmt;
         }, key);
-        return find(Objects.requireNonNull(key.getKey()).longValue());
+        return Objects.requireNonNull(key.getKey()).longValue();
     }
 
     @Override
@@ -75,13 +98,13 @@ class JdbcLedger implements Ledger {
 
     @Override
     public List<Row> children(long id, String kind) {
-        return db.query("select * from document where parent_id=? and kind=? order by id", MAPPER, id, kind);
+        return db.query("select * from document_read where parent_id=? and kind=? order by id", MAPPER, id, kind);
     }
 
     @Override
     public List<Row> lookup(String kind, String title, String status) {
         return db.query(
-            "select * from document where kind=? and title=? and status=? order by id desc",
+            "select * from document_read where kind=? and title=? and status=? order by id desc",
             MAPPER,
             kind,
             title,
@@ -96,7 +119,7 @@ class JdbcLedger implements Ledger {
 
     @Override
     public Row find(long id) {
-        return db.queryForObject("select * from document where id=?", MAPPER, id);
+        return db.queryForObject("select * from document_read where id=?", MAPPER, id);
     }
 
     @Override
@@ -118,7 +141,7 @@ class JdbcLedger implements Ledger {
         return (
             parent.qty() -
             db.queryForObject(
-                "select coalesce(sum(qty),0) from document where parent_id=? and kind=?",
+                "select coalesce(sum(qty),0) from document_read where parent_id=? and kind=?",
                 Integer.class,
                 parent.id(),
                 kind
