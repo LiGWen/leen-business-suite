@@ -25,7 +25,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'target/leen-suite-0.5.0.jar',
+    'backend/leen-app/target/leen-suite-0.6.0.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',
@@ -144,7 +144,7 @@ try {
       }
     } catch (e) {
       console.error(module, errors, (await page.locator('body').innerText()).slice(-900))
-      await page.screenshot({ path: 'target/failed.png' })
+      await page.screenshot({ path: 'backend/leen-app/target/failed.png' })
       throw e
     } finally {
       await ctx.close()

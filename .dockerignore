@@ -1,7 +1,7 @@
 **/node_modules
 .git
 **/dist
-target
+**/target
 data
 docs
 tools

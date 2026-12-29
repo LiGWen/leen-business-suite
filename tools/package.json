@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "record": "node record.mjs",
-    "format": "prettier --write \"../src/**/*.java\" \"../web/src/**/*.{vue,ts,css}\"",
-    "format:check": "prettier --check \"../src/**/*.java\" \"../web/src/**/*.{vue,ts,css}\""
+    "format": "prettier --write \"../backend/*/src/**/*.java\" \"../web/src/**/*.{vue,ts,css}\"",
+    "format:check": "prettier --check \"../backend/*/src/**/*.java\" \"../web/src/**/*.{vue,ts,css}\""
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "1.1.0",
