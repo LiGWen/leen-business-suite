@@ -10,6 +10,31 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UpgradeTest {
+    @Test void upgradeReplaysV3ReceiptsAndIssuesBeyondRecentAuditWindow() throws Exception {
+        var source=new DriverManagerDataSource("jdbc:h2:mem:v3upgrade;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE","sa","");
+        try (var connection=source.getConnection()) {
+            Flyway.configure().dataSource(source).target("3").load().migrate();
+            var db=new JdbcTemplate(source);
+            db.update("""
+                insert into document(kind,title,detail,qty,amount,status,parent_id,owner) values
+                  ('order','客户','箱体',2,100,'已排产',null,'sales'),
+                  ('purchase','供应商','A',5,80,'已到货',null,'office'),
+                  ('raw','A','收料',5,0,'已收料',2,'office'),
+                  ('work','箱体','生产',2,0,'生产中',1,'factory'),
+                  ('allocation','A','领料',2,0,'已领用',4,'factory')""");
+            db.update("""
+                insert into event_log(actor,action,record_id,note) values
+                  ('office','arrive',2,''),('warehouse','receiveRaw',3,''),('warehouse','issue',4,'')""");
+            for(int i=0;i<101;i++) db.update("insert into event_log(actor,action,record_id,note) values('factory','sample',4,'')");
+            Flyway.configure().dataSource(source).load().migrate();
+            var state=new Ledger(db).read("manager");
+            assertThat(state.audit()).hasSize(100);
+            assertThat(state.finance().payable()).isEqualByComparingTo("80");
+            assertThat(state.finance().rawValue()).isEqualByComparingTo("48");
+            assertThat(state.finance().orders().getFirst().material()).isEqualByComparingTo("32");
+        }
+    }
+
     @Test void upgradePreservesOpenShortfallAndHistory() throws Exception {
         var source=new DriverManagerDataSource("jdbc:h2:mem:upgrade;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE","sa","");
         // Keep the in-memory database alive across two distinct Flyway runs.

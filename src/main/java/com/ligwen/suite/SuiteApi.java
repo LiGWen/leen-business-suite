@@ -67,12 +67,12 @@ class SuiteApi {
         String q=input.question();
         if (q==null || q.isBlank() || q.length()>300) throw Command.invalid("请输入 1 至 300 字的问题");
         var dashboard=state(user);
-        if (q.matches(".*(应收|应付|毛利|成本|收付净额).*")) {
+        if (java.util.regex.Pattern.compile("应收|应付|毛利|成本|收付净额|加工费|财务").matcher(normalize(q)).find()) {
             Finance f=dashboard.finance();
             if (f==null) return new Answer("仅经理和管理员可查财务汇总。","local");
             var costed=f.orders().stream().filter(o->o.gross()!=null).toList();
             var gross=costed.stream().map(Finance.OrderCost::gross).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add);
-            return new Answer("应收 %.2f 元，采购应付 %.2f 元，收付净额 %.2f 元。%d 笔已结且有成本记录的订单，按已录成本估算毛利合计 %.2f 元。"
+            return new Answer("累计应收 %.2f 元，采购应付 %.2f 元，收付净额 %.2f 元。%d 笔已结且有成本记录的订单，按已录成本估算毛利合计 %.2f 元。"
                 .formatted(f.receivable(),f.payable(),f.cashChange(),costed.size(),gross),"local");
         }
         Map<String,Long> m=dashboard.metrics();

@@ -1,3 +1,4 @@
+import { financeCourse } from './finance.mjs'
 import { materialsCourse } from './materials.mjs'
 import { chromium } from 'playwright'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
@@ -22,7 +23,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'target/leen-suite-0.3.0.jar',
+    'target/leen-suite-0.4.0.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',
@@ -93,7 +94,9 @@ try {
       response.catch(() => {})
       await button.click()
       for (const [k, v] of Object.entries(fields)) {
-        await page.locator(`[name="${k}"]:visible`).last().fill(String(v))
+        const field = page.locator(`[name="${k}"]:visible`).last()
+        if (await field.evaluate((el) => el.tagName === 'SELECT')) await field.selectOption(String(v))
+        else await field.fill(String(v))
         await wait(520)
       }
       await wait(850)
@@ -116,7 +119,7 @@ try {
       console.log('OK', slug)
       if (!smoke) {
         if (
-          ['bi', 'mes', 'qms', 'wms', 'oms', 'aps', 'erp', 'ai', 'mrp-materials', 'aps-materials'].includes(
+          ['bi', 'mes', 'qms', 'wms', 'oms', 'aps', 'erp', 'ai', 'mrp-materials', 'aps-materials', 'fin-cost', 'fin-books'].includes(
             slug,
           )
         ) {
@@ -322,8 +325,11 @@ try {
       await cap('申请人刷新后可点击单号查看完整答复')
     })
   }
-  if (!process.argv.includes('--materials')) await baseCourse()
-  await materialsCourse(chapter)
+  const onlyMaterials = process.argv.includes('--materials')
+  const onlyFinance = process.argv.includes('--finance')
+  if (!onlyMaterials && !onlyFinance) await baseCourse()
+  if (!onlyFinance) await materialsCourse(chapter)
+  if (!onlyMaterials) await financeCourse(chapter)
   let srm = false
   for (const [name, path] of files) {
     const slug = name === 'srm' && srm ? 'srm-arrival' : name

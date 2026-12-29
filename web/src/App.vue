@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FinancePanel from './FinancePanel.vue'
 import { computed, ref, onMounted, nextTick } from 'vue'
 import {
   Layers3,
@@ -33,7 +34,7 @@ const user = ref<User>(),
   error = ref(''),
   notice = ref(''),
   ready = ref(false)
-const initial = (): Snapshot => ({ records: [], metrics: {}, audit: [], materials: [] })
+const initial = (): Snapshot => ({ finance: null, records: [], metrics: {}, audit: [], materials: [] })
 const data = ref<Snapshot>(initial()),
   key = ref('crm'),
   search = ref(''),
@@ -46,6 +47,8 @@ const balances = computed(() =>
     ? data.value.materials.filter((m) => m.shortage > 0)
     : data.value.materials,
 )
+const visibleModules = computed(() => modules.filter((m) => m.key !== 'fin' || data.value.finance))
+const children = computed(() => data.value.records.filter((r) => r.kind === 'product' && r.status === '已发布' && r.title !== current.value?.title))
 const area = computed(() => modules.find((m) => m.key === key.value)!)
 const rows = computed(() =>
   data.value.records.filter((r) => {
@@ -100,6 +103,7 @@ function due(row: Row) {
   return (Math.round(row.amount * 100) - paid) / 100
 }
 function quantity(r: Row) {
+  if (r.kind === 'assembly') return number(r.qty) + ' 套/成品'
   if (r.kind === 'component') return number(r.qty) + ' 件/成品'
   if (r.kind === 'product') return 'V' + r.qty
   if (r.kind === 'device') return '上限 ' + number(r.qty)
@@ -122,6 +126,7 @@ function rowActions(r: Row) {
       allowed(name) &&
       !(r.status === '待初审' && user.value?.role !== 'manager') &&
       !(['collect', 'pay'].includes(name) && due(r) <= 0) &&
+      !(name === 'processing' && (find(r.parentId)?.status !== '已排产' || data.value.records.some((v) => v.parentId === r.id && v.kind === 'processing'))) &&
       !(name === 'closeOrder' && progress.value.get(r.id)?.signed !== r.qty) &&
       !(a.area === 'bip' && user.value?.username === r.owner)
     )
@@ -300,7 +305,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
     <aside>
       <div class="brand"><Layers3 /> Leen 智造</div>
       <nav aria-label="业务模块">
-        <template v-for="m in modules" :key="m.key">
+        <template v-for="m in visibleModules" :key="m.key">
           <small v-if="groups[m.key]">{{ groups[m.key] }}</small>
           <button
             :data-module="m.key"
@@ -311,7 +316,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
           </button></template
         >
       </nav>
-      <div class="foot">LEEN SUITE　/　0.3</div>
+      <div class="foot">LEEN SUITE　/　0.4</div>
     </aside>
     <main>
       <header>
@@ -349,7 +354,8 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
         <p v-if="error && !modal?.open" role="alert" class="error">{{ error }}</p>
         <p v-if="notice" role="status" class="note">{{ notice }}</p>
         <p v-if="answer" class="note" role="status">{{ answer }}</p>
-        <section class="stats">
+        <FinancePanel v-if="key === 'fin' && data.finance" :books="data.finance" @trace="open('trace', find($event))" />
+        <section v-else-if="key !== 'fin'" class="stats">
           <article v-for="k in cards[key]" :key="k">
             <span>{{ metrics[k] }}</span
             ><strong>{{ number(data.metrics[k] ?? 0) }}</strong>
@@ -589,7 +595,7 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
         <template v-if="active === 'issue' || active === 'publish'">
           <p
             v-for="line in data.records.filter(
-              (r) => r.parentId === current?.id && ['allocation', 'component'].includes(r.kind),
+              (r) => r.parentId === current?.id && ['allocation', 'component', 'assembly'].includes(r.kind),
             )"
             :key="line.id"
           >
@@ -599,13 +605,19 @@ const pipeline = ['ordered', 'produced', 'passed', 'shipped', 'signed']
         <p v-if="current && ['report', 'ship'].includes(active)">剩余可操作 {{ remaining(current) }} 件</p>
         <label v-for="(text, k) in config.fields" :key="k"
           >{{ text }}
+          <select v-if="active === 'assembly' && k === 'title'" name="title" required v-model="form.title">
+            <option disabled value="">请选择已发布的子件</option>
+            <option v-for="child in children" :key="child.id" :value="String(child.id)">
+              #{{ child.id }} · {{ child.title }} · V{{ child.qty }}
+            </option>
+          </select>
           <input
-            v-if="k === 'qty' || k === 'amount'"
+            v-else-if="k === 'qty' || k === 'amount'"
             type="number"
             :step="k === 'qty' ? 1 : 0.01"
             :min="k === 'amount' ? 0.01 : ['inspect', 'sample'].includes(active) ? 0 : 1"
             :max="
-              current && !['component', 'buyMaterial'].includes(active)
+              current && !['component', 'assembly', 'processing', 'buyMaterial'].includes(active)
                 ? active === 'inspect'
                   ? current.qty
                   : ['collect', 'pay'].includes(active)

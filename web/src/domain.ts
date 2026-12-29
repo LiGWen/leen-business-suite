@@ -30,7 +30,17 @@ export type Row = {
   parentId: number | null
   createdAt: string
 }
+export type Finance = {
+  receivable: number
+  payable: number
+  cashChange: number
+  rawValue: number
+  orders: { id: number; contract: number; material: number; processing: number; total: number; gross: number | null; collected: number }[]
+  entries: { source: number; memo: string; debit: string; credit: string; amount: number }[]
+  accounts: { name: string; debit: number; credit: number }[]
+}
 export type Snapshot = {
+  finance: Finance | null
   materials: {
     code: string
     demand: number
@@ -78,6 +88,8 @@ export const kinds: Record<string, string> = {
   payment: '付款单',
   article: '知识条目',
   ticket: '客服工单',
+  assembly: '子件引用',
+  processing: '加工费',
   component: '用料明细',
   raw: '原料批',
   allocation: '领料明细',
@@ -166,6 +178,13 @@ export const modules = [
     hint: '已结单订单可登记收款，已到货采购可登记付款。余额按原单独立核算，仅作内部台账。',
   },
   {
+    key: 'fin',
+    label: '成本与财务',
+    icon: ReceiptText,
+    show: ['work', 'processing'],
+    hint: '请在完工后、销售结单前登记工单加工费。原料按领用时移动加权平均计价，收付款请到资源与结算。',
+  },
+  {
     key: 'oms',
     label: '订单管理',
     icon: ClipboardList,
@@ -183,9 +202,9 @@ export const modules = [
     key: 'plm',
     label: '产品版本',
     icon: Boxes,
-    show: ['product', 'component'],
+    show: ['product', 'component', 'assembly'],
     create: 'product',
-    hint: '在草稿中逐条添加单件用料，发布后冻结清单。订单按产品名称精确匹配；纯文本版本不校验用料。',
+    hint: '草稿可添加原料或引用已发布子件。引用固定版本，子件改版不自动替换。发布后按产品名匹配订单。',
   },
   {
     key: 'aps',
@@ -296,6 +315,16 @@ export type Action = {
   help?: string
 }
 export const actions: Record<string, Action> = {
+  assembly: {
+    name: '引用子件', area: 'plm', role: 'factory', kind: 'product', status: '草稿',
+    fields: { title: '已发布版本', qty: '每件所需子件数' },
+    help: '子件须有用料清单，最多 8 层。系统合并同编码原料，不单独扣子件库存。',
+  },
+  processing: {
+    name: '登记加工费', area: 'fin', role: 'manager', kind: 'work', status: '已完工',
+    fields: { amount: '本工单加工费合计（元）', detail: '费用依据' },
+    help: '每张工单仅可登记一次，提交后不能修改。按已发生未支付的加工费核算，不计入采购应付。',
+  },
   component: {
     name: '添加用料',
     area: 'plm',
@@ -483,7 +512,7 @@ export const actions: Record<string, Action> = {
     area: 'oms',
     kind: 'order',
     status: '已排产',
-    help: '须全部签收，结单后可以登记收款。',
+    help: '须全部签收。请先与经理核对加工费，结单后不能补登加工费，可登记收款。',
   },
   collect: {
     name: '登记收款',

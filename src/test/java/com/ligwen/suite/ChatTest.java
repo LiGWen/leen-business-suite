@@ -61,6 +61,13 @@ class ChatTest {
         String messages=new ObjectMapper().readTree(request.get()).path("messages").toString();
         assertThat(messages).contains("缺料 1 种").doesNotContain("PART-009","微型轴承","保密部件","测试订货方");
     }
+    @Test void financialQuestionsStayLocalEvenWithChatEnabled() {
+        request.set(null);
+        var q=new SuiteApi.Question("本月\n毛利与应收？");
+        assertThat(api.ask(()->"viewer",q).answer()).contains("仅经理");
+        assertThat(api.ask(()->"manager",q).mode()).isEqualTo("local");
+        assertThat(request.get()).isNull();
+    }
     @Test void chatReceivesMetricsButNotPersonnelFiles() throws Exception {
         workflow.execute("office",new Command("hire",null,"隐私测试员工","示例部门",null,null));
         var reply=api.ask(()->"admin",new SuiteApi.Question("库存情况"));

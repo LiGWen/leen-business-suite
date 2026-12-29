@@ -420,6 +420,7 @@ select {
   font-weight: 400;
   min-width: 0;
 }
+label select,
 label input {
   display: block;
   width: 100%;
