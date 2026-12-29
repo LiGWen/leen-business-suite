@@ -1,3 +1,4 @@
+import { checkLoginForm, directoryCourse } from './directory.mjs'
 import { financeCourse } from './finance.mjs'
 import { materialsCourse } from './materials.mjs'
 import { chromium } from 'playwright'
@@ -13,6 +14,7 @@ import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const origin = 'http://127.0.0.1:18937'
 const password = randomUUID()
+const personalPassword = randomUUID()
 const smoke = process.argv.includes('--smoke')
 const wait = (ms) => delay(smoke ? Math.min(ms, 90) : ms)
 const java = process.env.JAVA_HOME ? `${process.env.JAVA_HOME}/bin/java` : 'java'
@@ -23,7 +25,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'target/leen-suite-0.4.0.jar',
+    'target/leen-suite-0.5.0.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',
@@ -56,7 +58,7 @@ try {
     })
     const auth = await ctx.request.post(origin + '/api/login', {
       headers: { 'X-Leen': '1' },
-      data: { username: role, password },
+      data: { username: role, password: role === 'sales.demo' ? personalPassword : password },
     })
     assert.equal(auth.status(), 200)
     const page = await ctx.newPage()
@@ -119,9 +121,21 @@ try {
       console.log('OK', slug)
       if (!smoke) {
         if (
-          ['bi', 'mes', 'qms', 'wms', 'oms', 'aps', 'erp', 'ai', 'mrp-materials', 'aps-materials', 'fin-cost', 'fin-books'].includes(
-            slug,
-          )
+          [
+            'bi',
+            'mes',
+            'qms',
+            'wms',
+            'oms',
+            'aps',
+            'erp',
+            'ai',
+            'mrp-materials',
+            'aps-materials',
+            'fin-cost',
+            'fin-books',
+            'iam-directory',
+          ].includes(slug)
         ) {
           await page.evaluate(() => document.getElementById('guide-caption')?.remove())
           await page.screenshot({ path: `docs/${slug}.png`, fullPage: true })
@@ -327,9 +341,15 @@ try {
   }
   const onlyMaterials = process.argv.includes('--materials')
   const onlyFinance = process.argv.includes('--finance')
-  if (!onlyMaterials && !onlyFinance) await baseCourse()
-  if (!onlyFinance) await materialsCourse(chapter)
-  if (!onlyMaterials) await financeCourse(chapter)
+  const onlyDirectory = process.argv.includes('--directory')
+  const all = !onlyMaterials && !onlyFinance && !onlyDirectory
+  if (all) await baseCourse()
+  if (all || onlyMaterials) await materialsCourse(chapter)
+  if (all || onlyFinance) await financeCourse(chapter)
+  if (all || onlyDirectory) {
+    if (smoke) await checkLoginForm(browser, origin, password)
+    await directoryCourse(chapter, origin, personalPassword)
+  }
   let srm = false
   for (const [name, path] of files) {
     const slug = name === 'srm' && srm ? 'srm-arrival' : name

@@ -33,21 +33,34 @@
 - `manager` 或 `admin` 在完工后且结单前提交 `{"action":"processing","id":18,"amount":150,"detail":"工时单 JG-04"}`，18 为工单号。按工单和订单加锁，每工单限一次。`GET /api/state` 的 `finance` 仅向这两个岗位返回，其他岗位为 `null` 且不返回加工费单。
 - `Finance.read` 从完整审计记录推导分录。保留全部业务事件及其顺序；当前读操作会重算历史，大数据量需引入持久化凭证、期间快照与归档核对。财务问数中命中应收、应付、毛利、成本、收付净额、加工费或财务的提问走本地累计摘要，不向模型附加财务数据。其他问法仍按普通经营问数处理，禁止在问题中输入敏感信息。
 
+## v0.5 组织、账号和会话
+
+先停机并备份，在副本上启动 v0.5。`V5__directory.sql` 新增部门 `department`、个人账号 `staff_account` 和身份日志 `identity_event`，不改历史业务表和经办人，不从人事档案创建登录账号。核对旧内置账号可登录、历史单据仍归原账号，再按[第六课](directory.md)演练新账号。恢复旧版须同时恢复备份数据库。备份包括密码摘要，须限制访问。
+
+`GET /api/me` 和登录成功响应包含 `username`、`role`、`department`、`actions` 和 `modules`。只有内置 `admin` 可调用以下管理接口；POST 和 PUT 也必须携带同源会话、JSON 和 `X-Leen: 1`。管理写入成功后重新查询目录。
+
+- `GET /api/admin/directory`：返回部门、个人账号和最近 100 条身份事件，不含密码摘要。
+- `POST /api/admin/departments`：提交 `name`，去掉首尾空格后 1–80 字，部门名不重复。
+- `POST /api/admin/users`：提交 `username`、`password`、`role`、`departmentId`。一个已有部门和一个非管理员岗位；账号创建后不可改名。
+- `PUT /api/admin/users/{username}`：提交 `role`、`departmentId`、`enabled`。每次保存增加账号版本，旧会话下次请求时失效；重新启用不会恢复旧会话。部门仅标记归属，不限制组织内共享数据。
+
 ## 开发与测试
 
+- 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
+
 - 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD` 再 `mvn spring-boot:run`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `target/leen-suite-0.4.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `target/leen-suite-0.5.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
-- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2、V3、V4，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本。此测试不接触本地 `data/`。
+- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V5，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
 - `node tools/check-guides.mjs` 检查文档相对链接和视频索引。安装 tools 依赖后，加 `--decode` 可用 FFmpeg 逐个完整解码视频。
-- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials` 仅演练第四课，或加 `--finance` 仅演练第五课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
+- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance` 或 `--directory` 可分别只演练第四、五、六课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
 
 ## 服务端接口
 
 GET `/api/me` 取身份，GET `/api/state` 取可见记录、指标与审计。POST 使用同源请求、JSON 和 `X-Leen: 1`；保留会话 Cookie。不允许跨域携带凭据。不要为任意来源开启跨域访问。`/api/login` 接收 username、password，`/api/logout` 接收空对象。会话闲置 30 分钟过期。
 
-`POST /api/actions` 的动作与字段见 `web/src/domain.ts`；例如新建商机传 `{"action":"lead","title":"云杉精工","detail":"精密传动轴","qty":100,"amount":26000}`，成交传 `{"action":"win","id":1}`（使用实际返回的商机编号）。成功返回目标单据，400 表示参数问题，401 要求登录，403 表示权限不足或请求头缺失，409 表示状态冲突。写入后重新拉取 `/api/state`，获得关联单据和最新统计。
+`POST /api/actions` 的动作与字段见 `web/src/actions.ts`；例如新建商机传 `{"action":"lead","title":"云杉精工","detail":"精密传动轴","qty":100,"amount":26000}`，成交传 `{"action":"win","id":1}`（使用实际返回的商机编号）。成功返回目标单据，400 表示参数问题，401 要求登录，403 表示权限不足或请求头缺失，409 表示状态冲突。写入后重新拉取 `/api/state`，获得关联单据和最新统计。
 
 ### 扩展接口示例
 
@@ -74,11 +87,11 @@ GET `/api/me` 取身份，GET `/api/state` 取可见记录、指标与审计。P
 
 非容器部署可指定 `DB_URL=jdbc:postgresql://主机:5432/leen`、`DB_USER`、`DB_PASSWORD`。Flyway 启动时执行版本化迁移；已执行的迁移不可回改。生产建议分离迁移与运行数据库账户。
 
-`LEEN_DEMO_PASSWORD` 仅限隔离的本地演示。其他环境移除它，为 `LEEN_PASSWORD_ADMIN`、`LEEN_PASSWORD_MANAGER`、`LEEN_PASSWORD_OFFICE`、`LEEN_PASSWORD_SALES`、`LEEN_PASSWORD_FACTORY`、`LEEN_PASSWORD_QUALITY`、`LEEN_PASSWORD_WAREHOUSE`、`LEEN_PASSWORD_VIEWER` 分别设置不同的高强度密码，长度至少 12 个字符、最多 72 个 UTF-8 字节。每个角色现只有一个账号，不能按个人追责；真实运营应先接入企业身份源，改成个人账号授权。
+`LEEN_DEMO_PASSWORD` 仅限隔离的本地演示。其他环境移除它，为 `LEEN_PASSWORD_ADMIN`、`LEEN_PASSWORD_MANAGER`、`LEEN_PASSWORD_OFFICE`、`LEEN_PASSWORD_SALES`、`LEEN_PASSWORD_FACTORY`、`LEEN_PASSWORD_QUALITY`、`LEEN_PASSWORD_WAREHOUSE`、`LEEN_PASSWORD_VIEWER` 分别设置不同的高强度密码，长度至少 12 个字符、最多 72 个 UTF-8 字节。每个内置岗位仍有一个部署账号。个人经办请由管理员在「组织与权限」中另行建号，避免多人共用账号；真实运营还要完善身份校验、凭据轮换和离职交接。
 
 ## 生产准入清单（尚需在目标环境完成）
 
 1. 明确订单缺口、补产、返工、撤销、金额精度、审批层级和数据留存规则，由业务负责人验收。不把当前采购到货当作原料入库或付款凭证。
-2. 接入个人身份、登录限流、多因素认证和部门数据隔离，评审对外 AI 数据策略及日志脱敏。反向代理终止 TLS，设置 `LEEN_HTTPS=true` 并限制服务监听和请求体积。
+2. 完善企业身份源接入、登录限流、多因素认证和部门数据隔离，评审对外 AI 数据策略及日志脱敏。反向代理终止 TLS，设置 `LEEN_HTTPS=true` 并限制服务监听和请求体积。
 3. PostgreSQL 定期备份并加密异地保存。在新库执行恢复演练，核对订单、批次和库存，再切换流量。升级前保留上一版制品和数据快照；不要只回退代码而忽略迁移兼容性。
 4. 为并发报工、超时重试、批量查询做压测，补充幂等令牌、告警、审计归档与故障演练。多实例需处理共享会话。按环境核验 CI、镜像和数据库版本后再上线。
