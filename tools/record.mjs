@@ -1,5 +1,6 @@
 import { checkLoginForm, directoryCourse } from './directory.mjs'
 import { financeCourse } from './finance.mjs'
+import { foundationCourse } from './foundation.mjs'
 import { ledgerCourse } from './ledgers.mjs'
 import { materialsCourse } from './materials.mjs'
 import { chromium } from 'playwright'
@@ -346,7 +347,8 @@ try {
   const onlyFinance = process.argv.includes('--finance')
   const onlyDirectory = process.argv.includes('--directory')
   const onlyLedgers = process.argv.includes('--ledgers')
-  const all = !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers
+  const onlyFoundation = process.argv.includes('--foundation')
+  const all = !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers && !onlyFoundation
   if (all) await baseCourse()
   if (all || onlyMaterials) await materialsCourse(chapter)
   if (all || onlyFinance) await financeCourse(chapter)
@@ -355,6 +357,7 @@ try {
     await directoryCourse(chapter, origin, personalPassword)
   }
   if (all || onlyLedgers) await ledgerCourse(chapter)
+  if (all || onlyFoundation) await foundationCourse(chapter)
   let srm = false
   for (const [name, path] of files) {
     const slug = name === 'srm' && srm ? 'srm-arrival' : name

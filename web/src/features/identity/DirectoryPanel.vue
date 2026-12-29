@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import type { RequestApi } from '../../shared/api'
 import { roles } from '../../shared/domain'
 import { time } from '../../shared/records'
+import OperationPanel from './OperationPanel.vue'
 
 type Department = { id: number; name: string }
 type Member = { username: string; departmentId: number; role: string; enabled: boolean }
@@ -204,6 +205,7 @@ defineExpose({ reload: () => run(refresh) })
       </div>
       <p class="info">8 个内置岗位账号通过部署配置管理，不在此列表。新增个人账号请先建立部门。</p>
     </section>
+    <OperationPanel :api="api" :refresh-on="directory" />
     <section class="panel">
       <div class="toolbar">
         <h2>

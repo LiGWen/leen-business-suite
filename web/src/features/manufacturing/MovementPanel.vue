@@ -15,9 +15,7 @@ type Movement = {
 const props = defineProps<{ api: RequestApi; refreshOn: object }>()
 const emit = defineEmits<{ trace: [id: number] }>()
 function movements(keyword: string, page: number) {
-  return props.api<{ records: Movement[]; more: boolean }>(
-    `wms/movements?${new URLSearchParams({ keyword, page: String(page) })}`,
-  )
+  return props.api<{ records: Movement[]; more: boolean }>('wms/movements/search', { keyword, page })
 }
 </script>
 <template>

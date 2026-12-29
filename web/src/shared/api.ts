@@ -15,8 +15,11 @@ export function createApi(onUnauthorized: () => void): RequestApi {
     )
     if (response.status === 401) onUnauthorized()
     const json = await response.json().catch(() => ({}))
-    if (!response.ok)
-      throw Error(json.message || (response.status === 401 ? '请重新登录' : '请求失败，请刷新后重试'))
+    if (!response.ok) {
+      const message = json.message || (response.status === 401 ? '请重新登录' : '请求失败，请刷新后重试')
+      const id = response.headers.get('X-Request-Id')
+      throw Error(id ? `${message}（请求编号：${id}）` : message)
+    }
     return json
   }
 }

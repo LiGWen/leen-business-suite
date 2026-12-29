@@ -15,9 +15,7 @@ type Customer = {
 }
 const props = defineProps<{ api: RequestApi; refreshOn: object }>()
 function customers(keyword: string, page: number) {
-  return props.api<{ records: Customer[]; more: boolean }>(
-    `crm/customers?${new URLSearchParams({ keyword, page: String(page) })}`,
-  )
+  return props.api<{ records: Customer[]; more: boolean }>('crm/customers/search', { keyword, page })
 }
 </script>
 <template>
