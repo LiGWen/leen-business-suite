@@ -2,9 +2,11 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.3.0** 用 19 个模块、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款的全过程。配有 41 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.4.0** 用 20 个模块、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 57 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
-**新版入口：[物料需求计划（MRP）与返工实操](docs/materials.md)**。可独立演练：10 台齿轮箱需要 20 个轴承，审批通过、到货、收料、预留和领用分别影响什么？
+**新版入口：[多级用料、订单成本和财务核对](docs/finance.md)**。一笔 1500 元的订单，为什么采购 500 元，领料却只算 400 元？为什么回款 900 元，估算毛利却是 950 元？
+
+[第四课：物料需求计划（MRP）与返工实操](docs/materials.md) · [分支与版本维护](docs/branches.md)
 
 [第一课：基础操作](docs/handbook.md) · [第二课：补产与扩展模块](docs/advanced.md) · [市场选型](docs/market.md) · [技术与部署](docs/operations.md) · [操作视频目录](docs/videos/) · [自动构建](https://github.com/LiGWen/leen-business-suite/actions/workflows/verify.yml)
 
@@ -16,7 +18,7 @@
 
 需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
 
-Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1 或 v0.2 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
+Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1、v0.2 或 v0.3 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
 
 macOS / Linux，在 Bash 中执行：
 
@@ -24,7 +26,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar target/leen-suite-0.3.0.jar
+java -jar target/leen-suite-0.4.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；演示模式共用刚才设置的密码，只限本机。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
@@ -78,7 +80,22 @@ java -jar target/leen-suite-0.3.0.jar
 
 ![物料需求与缺口](docs/mrp-materials.png)
 
+## 第五课：多级物料清单、生产成本与财务核对
+
+20. **成本与财务 FIN** — 给经理和管理员提供订单成本、业务分录、科目发生额、销售应收、采购应付和收付净额。以下 16 段为 v0.4 实录。推荐新库，详细步骤与核算规则见[第五课](docs/finance.md)。
+
+1. `factory` [发布阀芯组件](docs/videos/plm-valve.mp4)，[在双联阀组中引用子件](docs/videos/plm-nested.mp4)。每台用 2 套阀芯，每套用 2 个密封圈，总装另用 1 个。`sales` [接单 4 台](docs/videos/crm-cost.mp4)，总价 1500 元。
+2. `office` [合并需求并采购](docs/videos/mrp-cost.mp4)：需 20 个，买 25 个共 500 元。`manager` [审批](docs/videos/bip-cost.mp4)，`office` [确认到货、支付 300 元](docs/videos/srm-cost.mp4)，`warehouse` [原料入库](docs/videos/wms-cost.mp4)。
+3. `factory` [排产预留](docs/videos/mes-cost.mp4)，`warehouse` [领用 20 个](docs/videos/wms-value.mp4)，`factory` [开工报工](docs/videos/mes-finish.mp4)。`manager` 在销售结单前[录入加工费 150 元](docs/videos/fin-cost.mp4)，核对领料 400 元、剩余库存 100 元。
+4. `quality` [检验放行](docs/videos/qms-cost.mp4)，`warehouse` [成品入库、发货和签收](docs/videos/wms-deliver.mp4)，`sales` [核对结单](docs/videos/oms-cost.mp4)。`manager` [登记回款 900 元](docs/videos/erp-cost.mp4)，[核对毛利、借贷分录与科目发生额](docs/videos/fin-books.mp4)。
+
+本单估算毛利 950 元，未收 600 元，采购未付 200 元，收付净额 600 元。加工费按应计未付处理，收付净额不是利润。
+
+![财务分录与原单核对](docs/fin-books.png)
+
 ## 技术栈和源码入口
+
+- **多级清单与订单成本**：[BillOfMaterials](src/main/java/com/ligwen/suite/BillOfMaterials.java) 按固定版本展开并合并原料；[Finance](src/main/java/com/ligwen/suite/Finance.java) 按收发顺序计算移动加权成本和业务分录；[FinancePanel](web/src/FinancePanel.vue) 展示金额和来源。
 
 - **Java 21、Spring Boot 3.5、Spring Security**：[Workflow](src/main/java/com/ligwen/suite/Workflow.java) 在服务端校验岗位、单据状态和事务边界，[Ledger](src/main/java/com/ligwen/suite/Ledger.java) 用 JDBC 参数化查询、行锁和可见性过滤访问 H2 或 PostgreSQL。Flyway 增量建表。
 - **业务逻辑**：[Fulfillment](src/main/java/com/ligwen/suite/Fulfillment.java) 核算签收和收付款；[Materials](src/main/java/com/ligwen/suite/Materials.java) 处理单件用料、库存预留、补产和返工；[Planning](src/main/java/com/ligwen/suite/Planning.java) 计算产能、冻结版本和处理采样；[Approvals](src/main/java/com/ligwen/suite/Approvals.java) 根据金额选单审或双审。

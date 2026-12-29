@@ -25,15 +25,23 @@
 
 `plan` 和 `schedule` 在同一事务内锁定订单、读取发布版本、创建工单并预留原料。库存写入通过 `definition_lock` 的 `materials` 行串行化；某一项不足时整笔事务回滚，包括已预留的其他物料和产线日历。已领与已预留明细都占用可用量，只有已领明细扣减在库。当前共享锁和按单据聚合的做法面向小规模教学，不是高并发库存服务。对外接入前应评估按仓库和物料加锁、单位换算、批次追溯、重复请求、冲销、盘点和负库存预警。
 
+## v0.4 子件与管理核算
+
+停机、备份并在副本上运行 `V4__assembly_cost.sql`。该迁移只新增子件引用表和事件查询索引。已有单层清单仍有效。`UpgradeTest` 验证从 V3 升级后，早于最近 100 条操作的收料与领料也能计价。对照历史原料在库、采购到货、结单及收付款记录验证金额。升级不会补登记历史加工费；从未走过标准动作或被清理过审计事件的库需要先核对、恢复历史，不能据此认定账实相符。
+
+- `factory` 在草稿上提交 `{"action":"assembly","id":12,"title":"7","qty":2}`，12 是父版本编号，字符串 7 是已发布子版本编号。版本冻结在添加时。`bom_link` 保存关系，清单最多 8 层，同编码展开后每件最多 100 万，工单单项预留不得超过 Java 正整数上限。
+- `manager` 或 `admin` 在完工后且结单前提交 `{"action":"processing","id":18,"amount":150,"detail":"工时单 JG-04"}`，18 为工单号。按工单和订单加锁，每工单限一次。`GET /api/state` 的 `finance` 仅向这两个岗位返回，其他岗位为 `null` 且不返回加工费单。
+- `Finance.read` 从完整审计记录推导分录。保留全部业务事件及其顺序；当前读操作会重算历史，大数据量需引入持久化凭证、期间快照与归档核对。财务问数中命中应收、应付、毛利、成本、收付净额、加工费或财务的提问走本地累计摘要，不向模型附加财务数据。其他问法仍按普通经营问数处理，禁止在问题中输入敏感信息。
+
 ## 开发与测试
 
 - 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD` 再 `mvn spring-boot:run`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `target/leen-suite-0.3.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `target/leen-suite-0.4.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
-- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2、V3，核对已有金额、历史、未发数量和新补产工单。此测试不接触本地 `data/`。
+- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2、V3、V4，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
 - `node tools/check-guides.mjs` 检查文档相对链接和视频索引。安装 tools 依赖后，加 `--decode` 可用 FFmpeg 逐个完整解码视频。
-- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials` 只演练新课程。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
+- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials` 仅演练第四课，或加 `--finance` 仅演练第五课。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
 
 ## 服务端接口
 
