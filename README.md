@@ -2,7 +2,7 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.11.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 67 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.11.1** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 67 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
 **本版新增：[第十课：统一接口与 MapStruct 转换](docs/api.md) · [分辨业务拒绝与登录失效](docs/videos/iam-api.mp4)**。新版工作台显示具体错误码和请求编号。旧客户端保留原有返回格式，不需要改地址或迁移数据库。
 
@@ -36,7 +36,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar backend/leen-app/target/leen-suite-0.11.0.jar
+java -jar backend/leen-app/target/leen-suite-0.11.1.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。

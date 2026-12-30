@@ -29,7 +29,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'backend/leen-app/target/leen-suite-0.11.0.jar',
+    'backend/leen-app/target/leen-suite-0.11.1.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',

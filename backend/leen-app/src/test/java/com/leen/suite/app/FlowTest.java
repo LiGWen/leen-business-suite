@@ -152,19 +152,40 @@ class FlowTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void duplicateCustomerInsertLeavesTransactionUsable(@Autowired org.mybatis.spring.SqlSessionTemplate session) {
+        // 不依赖线程调度，强制走同一唯一键的冲突分支，并验证后续商机写入仍在可用事务中。
+        var statement = "com.leen.suite.crm.infrastructure.CustomerMapper.insertIfAbsent";
+        var key = new java.util.HashMap<String, Object>();
+        key.put("accountOwner", "sales");
+        key.put("customerName", "样例工厂");
+        assertThat(session.insert(statement, key)).isOne();
+        assertThat(key.get("id")).isNotNull();
+        assertThat(session.insert(statement, key)).isZero();
+        run("sales", "lead", null, 3);
+        assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isOne();
+        assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isOne();
+    }
+
+    @Test
     void parallelFirstQuotesReuseOneCustomer() throws Exception {
+        // 每轮使用新客户，确保测到首次建档竞争，而非反复命中已有档案。
+        int rounds = 20;
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var start = new CyclicBarrier(2);
-            Callable<Row> quote = () -> {
-                start.await(5, TimeUnit.SECONDS);
-                return run("sales", "lead", null, 3);
-            };
-            var one = pool.submit(quote);
-            var two = pool.submit(quote);
-            assertThat(one.get(10, TimeUnit.SECONDS).id()).isNotEqualTo(two.get(10, TimeUnit.SECONDS).id());
+            for (int i = 0; i < rounds; i++) {
+                var start = new CyclicBarrier(2);
+                var customer = "并发样例工厂-" + i;
+                Callable<Row> quote = () -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return command("sales", "lead", null, customer, "传动轴", 3, "10");
+                };
+                var one = pool.submit(quote);
+                var two = pool.submit(quote);
+                assertThat(one.get(10, TimeUnit.SECONDS).id()).isNotEqualTo(two.get(10, TimeUnit.SECONDS).id());
+            }
         }
-        assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isEqualTo(1);
-        assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isEqualTo(2);
+        assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isEqualTo(rounds);
+        assertThat(db.queryForObject(sql("test/opportunity-count"), Integer.class)).isEqualTo(2 * rounds);
     }
 
     @Test

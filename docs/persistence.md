@@ -4,7 +4,7 @@
 
 从 [Sales](../backend/leen-crm/src/main/java/com/leen/suite/crm/application/Sales.java) 进入 [SalesRepository](../backend/leen-crm/src/main/java/com/leen/suite/crm/repository/SalesRepository.java)。前者校验经办权和业务状态，后者只声明业务需要的存取操作。到 [MybatisSalesRepository](../backend/leen-crm/src/main/java/com/leen/suite/crm/infrastructure/MybatisSalesRepository.java) 才出现具体数据库实现。控制器不能直接调用 Mapper，领域对象也不需要知道表名。
 
-1. 创建商机：按销售账号、客户全名查主键。未命中时才锁 `crm_customer` 定义行，重查后再决定是否新增。[CustomerEntity](../backend/leen-crm/src/main/java/com/leen/suite/crm/infrastructure/CustomerEntity.java) 使用数据库生成的主键，`insert` 后直接取得客户编号。唯一约束仍是最终保护。
+1. 创建商机：按销售账号、客户全名用 `BaseMapper.selectOne` 查主键。未命中时，[CustomerMapper.xml](../backend/leen-crm/src/main/resources/mapper/crm/CustomerMapper.xml) 的 `insertIfAbsent` 用 `ON CONFLICT DO NOTHING` 让数据库按唯一键仲裁。成功时直接读取 [CustomerEntity](../backend/leen-crm/src/main/java/com/leen/suite/crm/infrastructure/CustomerEntity.java) 回填的主键；若影响 0 行，在 `READ_COMMITTED` 事务中另发一次查询取已提交的客户编号。对应客户不存在则回滚，不盲目忽略其他冲突。数据库为 PostgreSQL 或开启 PostgreSQL 模式的 H2。
 2. 创建单据头：[MybatisLedger](../backend/leen-app/src/main/java/com/leen/suite/app/persistence/MybatisLedger.java) 分配单号；[OpportunityMapper](../backend/leen-crm/src/main/java/com/leen/suite/crm/infrastructure/OpportunityMapper.java) 用同一个单号写入报价，`IdType.INPUT` 表示这里不能再生成主键。明细写完才能读取 `document_read` 视图。
 3. 成交：在 [DocumentMapper.xml](../backend/leen-app/src/main/resources/mapper/app/DocumentMapper.xml) 中锁真实单据头，重新读取状态，之后[直接复制报价生成合同](../backend/leen-crm/src/main/resources/mapper/crm/OpportunityMapper.xml)。即使管理员代办，合同也不能取代办人的客户归属或前端传回的金额。
 4. [Workflow](../backend/leen-app/src/main/java/com/leen/suite/app/Workflow.java) 负责事务。客户、单据、报价和 `event_log` 使用同一个数据源和事务管理器。请求结束后的 `operation_log` 独立用于排查，回滚也可以留下失败请求记录。

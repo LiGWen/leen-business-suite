@@ -37,7 +37,7 @@ class MybatisSalesRepository implements SalesRepository {
         return ledger.find(id);
     }
 
-    /** 并发首次建档时尚无客户行可锁。等待定义锁后必须重新查询，已有客户无需争锁。 */
+    /** 命中已有档案时不写库；首次建档以销售账号和客户全名的唯一约束为准。 */
     private long customer(String actor, String name) {
         var key = Wrappers.lambdaQuery(CustomerEntity.class)
             .select(CustomerEntity::getId)
@@ -45,12 +45,14 @@ class MybatisSalesRepository implements SalesRepository {
             .eq(CustomerEntity::getCustomerName, name);
         var existing = customers.selectOne(key);
         if (existing != null) return existing.getId();
-        ledger.serialize("crm_customer");
-        existing = customers.selectOne(key);
-        if (existing != null) return existing.getId();
+
         var created = new CustomerEntity(actor, name);
-        customers.insert(created);
-        return created.getId();
+        if (customers.insertIfAbsent(created) == 1) return created.getId();
+
+        // 另一笔商机先建了档案。READ_COMMITTED 下用新语句读取已提交的编号，不能重放整个业务动作。
+        var concurrent = customers.selectOne(key);
+        if (concurrent == null) throw new IllegalStateException("客户建档冲突后未找到对应档案");
+        return concurrent.getId();
     }
 
     @Override
