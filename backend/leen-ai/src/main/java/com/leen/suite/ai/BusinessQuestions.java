@@ -1,6 +1,5 @@
 package com.leen.suite.ai;
 
-import com.leen.suite.kernel.Command;
 import com.leen.suite.reporting.DashboardQuery;
 import com.leen.suite.reporting.ManagementSummary;
 import java.util.Map;
@@ -17,7 +16,9 @@ record BusinessQuestions(DashboardQuery query, ObjectProvider<ChatModel> models)
     );
 
     Answer ask(String actor, String q) {
-        if (q == null || q.isBlank() || q.length() > 300) throw Command.invalid("请输入 1 至 300 字的问题");
+        if (q == null || q.isBlank() || q.length() > 300) throw QuestionError.AI_INVALID_QUESTION.reject(
+            "请输入 1 至 300 字的问题"
+        );
         var dashboard = query.read(actor);
         // 财务问数在构造模型请求前分流，避免把金额或提问发送到外部服务。
         if (FINANCE_TERMS.matcher(KnowledgeSearch.normalize(q)).find()) return new Answer(

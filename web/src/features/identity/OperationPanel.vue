@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RequestApi } from '../../shared/api'
+import type { PageResult, RequestApi } from '../../shared/api'
 import PagedLedger from '../../shared/PagedLedger.vue'
 import { time } from '../../shared/records'
 
@@ -13,7 +13,7 @@ type Entry = {
 }
 const props = defineProps<{ api: RequestApi; refreshOn: object }>()
 function search(keyword: string, page: number) {
-  return props.api<{ records: Entry[]; more: boolean }>('admin/operations/search', { keyword, page })
+  return props.api<PageResult<Entry>>('admin/operations/search', { keyword, page })
 }
 </script>
 <template>

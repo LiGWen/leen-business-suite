@@ -24,7 +24,7 @@ record Sales(SalesRepository repository) implements ActionModule {
         try {
             quote = new Opportunity(command.title(), command.detail(), command.units(1, 100000000), command.amount());
         } catch (IllegalArgumentException invalidQuote) {
-            throw Command.invalid(invalidQuote.getMessage());
+            throw SalesError.CRM_INVALID_QUOTE.reject(invalidQuote.getMessage());
         }
         return repository.create(quote, actor);
     }
@@ -39,7 +39,7 @@ record Sales(SalesRepository repository) implements ActionModule {
                 repository.close(lead, Opportunity.Stage.WON);
                 yield repository.convert(lead.id(), actor);
             }
-            default -> throw Command.invalid("未知商机操作");
+            default -> throw SalesError.CRM_INVALID_ACTION.reject("未知商机操作");
         };
     }
 }

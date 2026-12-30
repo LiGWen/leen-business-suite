@@ -23,7 +23,7 @@ record FinanceActions(Ledger ledger, FinanceMapper finance) implements ActionMod
         // 与销售结单争用同一订单锁，防止结转成本之后才写入加工费。
         ledger.lock(work.parentId(), "order", "已排产");
         if (!ledger.children(work.id(), "processing").isEmpty()) {
-            throw Command.invalid("该工单已登记加工费");
+            throw FinanceError.FIN_DUPLICATE_COST.reject("该工单已登记加工费");
         }
         return ledger.insert(
             new Ledger.Header("processing", "已登记", work.id(), actor),
@@ -39,7 +39,9 @@ record FinanceActions(Ledger ledger, FinanceMapper finance) implements ActionMod
         if (!incoming) AccessPolicy.requireOwner(parent, actor);
         BigDecimal paid = finance.payments(parent.id(), type);
         BigDecimal due = parent.amount().subtract(paid);
-        if (c.money().compareTo(due) > 0) throw Command.invalid("本次金额超过未结余额 " + due.toPlainString() + " 元");
+        if (c.money().compareTo(due) > 0) throw FinanceError.FIN_EXCEEDS_BALANCE.reject(
+            "本次金额超过未结余额 " + due.toPlainString() + " 元"
+        );
         return ledger.insert(
             new Ledger.Header(type, "已登记", parent.id(), actor),
             Ledger.Content.money(parent.title(), c.note(), c.money())

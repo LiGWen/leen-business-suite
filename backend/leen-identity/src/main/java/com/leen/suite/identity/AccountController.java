@@ -4,14 +4,12 @@ import com.leen.suite.kernel.AccessPolicy;
 import jakarta.servlet.http.*;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 /** 认证响应只返回界面需要的身份与权限，绝不直接序列化 Spring Security 的认证对象。 */
 @RestController
@@ -59,7 +57,7 @@ class AccountController {
         } catch (AuthenticationException failure) {
             // 不把用户误填在账号框中的任意文本写入管理日志。
             audit.record("—", "登录失败");
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "账号或密码错误");
+            throw IdentityError.IAM_LOGIN_FAILED.reject("账号或密码错误");
         }
         audit.record(identity.getName(), "登录成功");
         HttpSession old = request.getSession(false);

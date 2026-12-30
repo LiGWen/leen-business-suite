@@ -6,12 +6,12 @@ import static org.mockito.Mockito.*;
 import com.leen.suite.crm.domain.Opportunity;
 import com.leen.suite.crm.repository.SalesRepository;
 import com.leen.suite.kernel.ActionModule;
+import com.leen.suite.kernel.BusinessException;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Row;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 /** 独立验证用例的授权、参数与调用顺序，无需 Spring 容器或真实数据库。 */
 class SalesTest {
@@ -46,7 +46,7 @@ class SalesTest {
     @Test
     void invalidProductDoesNotWriteALead() {
         var invalid = new Command("lead", null, "示例工厂", "轴".repeat(121), 20, BigDecimal.TEN);
-        assertThatThrownBy(() -> sales.create(invalid, "sales")).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> sales.create(invalid, "sales")).isInstanceOf(BusinessException.class);
         verifyNoInteractions(repository);
     }
 

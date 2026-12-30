@@ -14,6 +14,7 @@ import { roles } from '../shared/domain'
 import { metrics } from '../shared/metrics'
 import { number } from '../shared/records'
 import { actions, groups } from './catalog'
+import { version } from '../../package.json'
 import { useWorkbench } from './useWorkbench'
 
 const {
@@ -65,7 +66,7 @@ const {
           </button>
         </template>
       </nav>
-      <div class="foot">LEEN SUITE　/　0.8</div>
+      <div class="foot">LEEN SUITE　/　{{ version }}</div>
     </aside>
     <main>
       <header>

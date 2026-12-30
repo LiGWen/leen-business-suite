@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
     if (!$env:JAVA_HOME) { throw 'Set JAVA_HOME to JDK 21' }
-    $jar='backend/leen-app/target/leen-suite-0.10.0.jar'
+    $jar='backend/leen-app/target/leen-suite-0.11.0.jar'
     if ($Rebuild -or !(Test-Path $jar)) {
         npm.cmd --prefix web ci
         if ($LASTEXITCODE) { throw 'npm ci failed' }

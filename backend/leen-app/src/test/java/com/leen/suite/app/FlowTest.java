@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.leen.suite.ai.AssistantController;
 import com.leen.suite.finance.Finance;
 import com.leen.suite.kernel.AccessPolicy;
+import com.leen.suite.kernel.BusinessException;
 import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Row;
 import com.leen.suite.manufacturing.MaterialBalance;
@@ -22,7 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest(
     properties = {
@@ -66,7 +66,7 @@ class FlowTest {
     Row work() {
         var lead = run("sales", "lead", null, 100);
         var order = run("sales", "win", lead.id(), 0);
-        assertThatThrownBy(() -> run("sales", "win", lead.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("sales", "win", lead.id(), 0)).isInstanceOf(BusinessException.class);
         var work = run("factory", "plan", order.id(), 0);
         return run("factory", "start", work.id(), 0);
     }
@@ -190,7 +190,7 @@ class FlowTest {
         var lot = first("lot");
         run("warehouse", "receive", lot.id(), 0);
         run("warehouse", "ship", lot.id(), 3);
-        assertThatThrownBy(() -> run("warehouse", "ship", lot.id(), 2)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("warehouse", "ship", lot.id(), 2)).isInstanceOf(BusinessException.class);
         assertThat(ledger.recent("", 0, 10))
             .extracting(m -> m.delta())
             .containsExactly(-3, 4, -8, 10);
@@ -211,18 +211,18 @@ class FlowTest {
         Row batch = run("factory", "report", work.id(), 100);
         assertThatThrownBy(() ->
             flow.execute("quality", new Command("inspect", batch.id(), null, "", 98, null))
-        ).isInstanceOf(ResponseStatusException.class);
+        ).isInstanceOf(BusinessException.class);
         assertThat(query.read("admin").metrics().get("passed")).isZero();
         run("quality", "inspect", batch.id(), 98);
         assertThat(first("reject").qty()).isEqualTo(2);
         assertThatThrownBy(() -> run("warehouse", "receive", first("reject").id(), 0)).isInstanceOf(
-            ResponseStatusException.class
+            BusinessException.class
         );
         run("quality", "scrap", first("reject").id(), 0);
         var lot = first("lot");
         assertThat(lot.parentId()).isEqualTo(batch.id());
         run("warehouse", "receive", lot.id(), 0);
-        assertThatThrownBy(() -> run("warehouse", "ship", lot.id(), 99)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("warehouse", "ship", lot.id(), 99)).isInstanceOf(BusinessException.class);
         run("warehouse", "ship", lot.id(), 60);
         assertThat(query.read("viewer").metrics().get("stock")).isEqualTo(38L);
         run("warehouse", "ship", lot.id(), 38);
@@ -243,7 +243,7 @@ class FlowTest {
             try {
                 run("factory", "report", work.id(), 60);
                 return true;
-            } catch (ResponseStatusException rejected) {
+            } catch (BusinessException rejected) {
                 return false;
             }
         };
@@ -259,12 +259,10 @@ class FlowTest {
     @Test
     void approvalPrivacyAndMaintenance() {
         var expense = run("manager", "apply", null, 0);
-        assertThatThrownBy(() -> run("manager", "approve", expense.id(), 0)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("manager", "approve", expense.id(), 0)).isInstanceOf(BusinessException.class);
         assertThat(run("admin", "deny", expense.id(), 0).status()).isEqualTo("已驳回");
         var buy = run("office", "purchase", null, 30);
-        assertThatThrownBy(() -> run("office", "arrive", buy.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("office", "arrive", buy.id(), 0)).isInstanceOf(BusinessException.class);
         run("manager", "approve", buy.id(), 0);
         run("office", "arrive", buy.id(), 0);
         run("office", "leave", run("office", "hire", null, 0).id(), 0);
@@ -285,9 +283,7 @@ class FlowTest {
         run("warehouse", "receive", lot.id(), 0);
         Row shipment = run("warehouse", "ship", lot.id(), passed);
         Row freight = run("warehouse", "dispatch", shipment.id(), 0);
-        assertThatThrownBy(() -> run("warehouse", "dispatch", shipment.id(), 0)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("warehouse", "dispatch", shipment.id(), 0)).isInstanceOf(BusinessException.class);
         return run("warehouse", "sign", freight.id(), 0);
     }
 
@@ -296,18 +292,18 @@ class FlowTest {
         Row original = work();
         Long order = original.parentId();
         fulfill(original, 100, 98);
-        assertThatThrownBy(() -> run("sales", "closeOrder", order, 0)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> run("manager", "collect", order, 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("sales", "closeOrder", order, 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> run("manager", "collect", order, 0)).isInstanceOf(BusinessException.class);
         Row scrap = run("quality", "scrap", first("reject").id(), 0);
         Row replacement = run("factory", "replace", scrap.id(), 0);
         assertThat(replacement.qty()).isEqualTo(2);
         assertThat(replacement.parentId()).isEqualTo(order);
-        assertThatThrownBy(() -> run("factory", "replace", scrap.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("factory", "replace", scrap.id(), 0)).isInstanceOf(BusinessException.class);
         fulfill(run("factory", "start", replacement.id(), 0), 2, 2);
         run("sales", "closeOrder", order, 0);
         command("manager", "collect", order, "", "凭据A", 0, "2.51");
         assertThatThrownBy(() -> command("manager", "collect", order, "", "超收", 0, "7.50")).isInstanceOf(
-            ResponseStatusException.class
+            BusinessException.class
         );
         command("manager", "collect", order, "", "凭据B", 0, "7.49");
         assertThat(query.read("manager").metrics())
@@ -322,7 +318,7 @@ class FlowTest {
     @Test
     void concurrentPaymentsStayWithinBalance() throws Exception {
         Row purchase = run("office", "purchase", null, 10);
-        assertThatThrownBy(() -> run("office", "pay", purchase.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("office", "pay", purchase.id(), 0)).isInstanceOf(BusinessException.class);
         run("manager", "approve", purchase.id(), 0);
         run("office", "arrive", purchase.id(), 0);
         var barrier = new CyclicBarrier(2);
@@ -331,7 +327,7 @@ class FlowTest {
             try {
                 command("office", "pay", purchase.id(), "", "付款", 0, "6.00");
                 return true;
-            } catch (ResponseStatusException e) {
+            } catch (BusinessException e) {
                 return false;
             }
         };
@@ -348,14 +344,14 @@ class FlowTest {
     @Test
     void versionAndCapacityAreBoundToTheWorkOrder() {
         Row order = run("sales", "win", run("sales", "lead", null, 80).id(), 0);
-        assertThatThrownBy(() -> run("factory", "schedule", order.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("factory", "schedule", order.id(), 0)).isInstanceOf(BusinessException.class);
         Row v1 = command("factory", "product", null, "传动轴", "钢材", 0, "0");
         run("factory", "publish", v1.id(), 0);
         command("factory", "line", null, "慢线", "一车间", 20, "0");
         command("factory", "line", null, "快线", "二车间", 40, "0");
         Row work = run("factory", "schedule", order.id(), 0);
         assertThat(work.detail()).contains("快线", "V1");
-        assertThatThrownBy(() -> run("factory", "plan", order.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("factory", "plan", order.id(), 0)).isInstanceOf(BusinessException.class);
         Row v2 = command("factory", "product", null, "传动轴", "改良", 0, "0");
         run("factory", "publish", v2.id(), 0);
         Row next = run("sales", "win", run("sales", "lead", null, 20).id(), 0);
@@ -400,15 +396,13 @@ class FlowTest {
         Row purchase = run("admin", "purchase", null, 1);
         run("manager", "approve", purchase.id(), 0);
         run("admin", "arrive", purchase.id(), 0);
-        assertThatThrownBy(() -> run("office", "pay", purchase.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("office", "pay", purchase.id(), 0)).isInstanceOf(BusinessException.class);
         run("admin", "pay", purchase.id(), 0);
         assertThat(query.read("office").records()).isEmpty();
         Row employee = run("admin", "hire", null, 0);
-        assertThatThrownBy(() -> run("office", "transfer", employee.id(), 0)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("office", "transfer", employee.id(), 0)).isInstanceOf(BusinessException.class);
         Row lead = run("admin", "lead", null, 10);
-        assertThatThrownBy(() -> run("sales", "follow", lead.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("sales", "follow", lead.id(), 0)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -419,11 +413,11 @@ class FlowTest {
         Row high = run("office", "purchase", null, 2);
         assertThat(high.status()).isEqualTo("待初审");
         run("admin", "disable", rule.id(), 0);
-        assertThatThrownBy(() -> run("admin", "firstPass", high.id(), 0)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> run("manager", "approve", high.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("admin", "firstPass", high.id(), 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> run("manager", "approve", high.id(), 0)).isInstanceOf(BusinessException.class);
         run("manager", "firstPass", high.id(), 0);
-        assertThatThrownBy(() -> run("manager", "finalPass", high.id(), 0)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> run("office", "arrive", high.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("manager", "finalPass", high.id(), 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> run("office", "arrive", high.id(), 0)).isInstanceOf(BusinessException.class);
         run("admin", "finalPass", high.id(), 0);
         run("office", "arrive", high.id(), 0);
         assertThat(run("sales", "apply", null, 0).status()).isEqualTo("待审批");
@@ -454,7 +448,7 @@ class FlowTest {
         assertThat(api.support(() -> "manager", question).answer()).contains("未找到");
         Row ticket = run("office", "ticket", null, 0);
         assertThat(query.read("quality").records()).isEmpty();
-        assertThatThrownBy(() -> run("factory", "reply", ticket.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("factory", "reply", ticket.id(), 0)).isInstanceOf(BusinessException.class);
         run("sales", "reply", ticket.id(), 0);
         assertThat(query.read("office").records()).extracting(Row::status).containsExactly("已答复");
     }
@@ -491,23 +485,19 @@ class FlowTest {
         assertThat(api.ask(() -> "office", new AssistantController.Question("缺料吗")).answer()).contains(
             "BR-02 缺 20 件"
         );
-        assertThatThrownBy(() -> run("factory", "component", part.parentId(), 1)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("factory", "component", part.parentId(), 1)).isInstanceOf(BusinessException.class);
         Row raw = deliver(part, 20);
         assertThat(stock("BR-02").available()).isZero();
-        assertThatThrownBy(() -> run("factory", "plan", order.id(), 0)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> run("office", "receiveRaw", raw.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("factory", "plan", order.id(), 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> run("office", "receiveRaw", raw.id(), 0)).isInstanceOf(BusinessException.class);
         run("warehouse", "receiveRaw", raw.id(), 0);
-        assertThatThrownBy(() -> run("warehouse", "receiveRaw", raw.id(), 0)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("warehouse", "receiveRaw", raw.id(), 0)).isInstanceOf(BusinessException.class);
         Row work = run("factory", "plan", order.id(), 0);
         assertThat(work.status()).isEqualTo("待领料");
         assertThat(stock("BR-02")).isEqualTo(new MaterialBalance("BR-02", 0, 20, 20, 0, 0));
-        assertThatThrownBy(() -> run("factory", "start", work.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("factory", "start", work.id(), 0)).isInstanceOf(BusinessException.class);
         run("warehouse", "issue", work.id(), 0);
-        assertThatThrownBy(() -> run("warehouse", "issue", work.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("warehouse", "issue", work.id(), 0)).isInstanceOf(BusinessException.class);
         assertThat(stock("BR-02").onHand()).isZero();
         assertThat(query.read("warehouse").metrics().get("stock")).isZero();
         run("factory", "start", work.id(), 0);
@@ -518,7 +508,7 @@ class FlowTest {
         Row draft = command("factory", "product", null, "传动轴", "工艺", 0, "0");
         Row a = command("factory", "component", draft.id(), "A", "钢材", 2, "0");
         assertThatThrownBy(() -> command("factory", "component", draft.id(), "a", "重复", 1, "0")).isInstanceOf(
-            ResponseStatusException.class
+            BusinessException.class
         );
         Row b = command("factory", "component", draft.id(), "B", "紧固件", 3, "0");
         run("factory", "publish", draft.id(), 0);
@@ -553,8 +543,8 @@ class FlowTest {
                     try {
                         run("factory", "plan", order.id(), 0);
                         return true;
-                    } catch (ResponseStatusException e) {
-                        assertThat(e.getReason()).contains("缺 20");
+                    } catch (BusinessException e) {
+                        assertThat(e.getMessage()).contains("缺 20");
                         return false;
                     }
                 })
@@ -578,7 +568,7 @@ class FlowTest {
         fulfill(run("factory", "start", work.id(), 0), 10, 9);
         Row reject = first("reject");
         Row repair = run("quality", "rework", reject.id(), 0);
-        assertThatThrownBy(() -> run("quality", "scrap", reject.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("quality", "scrap", reject.id(), 0)).isInstanceOf(BusinessException.class);
         run("factory", "start", repair.id(), 0);
         Row batch = run("factory", "report", repair.id(), 1);
         run("quality", "inspect", batch.id(), 0);
@@ -659,19 +649,15 @@ class FlowTest {
         run("warehouse", "receiveRaw", raw.id(), 0);
         Row order = run("sales", "win", run("sales", "lead", null, 4).id(), 0);
         Row work = run("factory", "plan", order.id(), 0);
-        assertThatThrownBy(() -> run("manager", "processing", work.id(), 0)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("manager", "processing", work.id(), 0)).isInstanceOf(BusinessException.class);
         run("warehouse", "issue", work.id(), 0);
         fulfill(run("factory", "start", work.id(), 0), 4, 4);
-        assertThatThrownBy(() -> run("factory", "processing", work.id(), 0)).isInstanceOf(
-            ResponseStatusException.class
-        );
+        assertThatThrownBy(() -> run("factory", "processing", work.id(), 0)).isInstanceOf(BusinessException.class);
         command("manager", "processing", work.id(), "", "装配", 0, "2.25");
         assertThatThrownBy(() -> run("manager", "processing", work.id(), 0)).hasMessageContaining("已登记");
         assertThat(query.read("admin").finance().orders().getFirst().gross()).isNull();
         run("sales", "closeOrder", order.id(), 0);
-        assertThatThrownBy(() -> run("admin", "processing", work.id(), 0)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> run("admin", "processing", work.id(), 0)).isInstanceOf(BusinessException.class);
         command("manager", "collect", order.id(), "", "回款", 0, "7");
         Finance f = query.read("manager").finance();
         assertThat(f.payable()).isEqualByComparingTo("4");

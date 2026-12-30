@@ -2,9 +2,11 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.10.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 66 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.11.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 67 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
-**本版新增：[部门更名、冲突与归档恢复](docs/directory.md) · [MyBatis-Plus 插件与审计](docs/persistence.md)**。两个窗口同时改部门，旧版本会被拒绝。客户、库存流水和操作日志统一使用插件分页。
+**本版新增：[第十课：统一接口与 MapStruct 转换](docs/api.md) · [分辨业务拒绝与登录失效](docs/videos/iam-api.mp4)**。新版工作台显示具体错误码和请求编号。旧客户端保留原有返回格式，不需要改地址或迁移数据库。
+
+[部门更名、冲突与归档恢复](docs/directory.md) · [MyBatis-Plus 插件与审计](docs/persistence.md)
 
 [第九课：请求追踪与操作日志](docs/foundation.md) · [项目发展记录](CHANGELOG.md) · [数据库字典](docs/database.md)
 
@@ -24,7 +26,7 @@
 
 ## 本地启动
 
-需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.12+ 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
+需要 JDK 21、Maven 3.6.3+（推荐 3.9）、Node.js 22.13+（22 系列） 和 npm。将 `JAVA_HOME` 指向 JDK 21。首次构建需联网下载依赖。
 
 Windows PowerShell：在仓库根执行 `./demo.ps1 -Rebuild`，按提示设置本次演示密码（12–72 个 ASCII 字符，不回显）。后续未改代码时执行 `./demo.ps1`。H2 数据在 `data/`，重启保留。**从 v0.1–v0.7 升级时先停服务、备份数据目录，再重新构建**，应用启动会自动执行增量迁移。
 
@@ -34,7 +36,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar backend/leen-app/target/leen-suite-0.10.0.jar
+java -jar backend/leen-app/target/leen-suite-0.11.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。

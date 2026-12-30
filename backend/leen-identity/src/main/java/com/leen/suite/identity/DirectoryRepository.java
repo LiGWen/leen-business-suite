@@ -9,34 +9,22 @@ class DirectoryRepository {
 
     private final DepartmentMapper departments;
     private final StaffMapper staff;
+    private final DirectoryConverter converter;
 
-    DirectoryRepository(DepartmentMapper departments, StaffMapper staff) {
+    DirectoryRepository(DepartmentMapper departments, StaffMapper staff, DirectoryConverter converter) {
         this.departments = departments;
         this.staff = staff;
+        this.converter = converter;
     }
 
     List<DirectoryView.Department> departments() {
-        return departments
-            .selectList(Wrappers.lambdaQuery(DepartmentEntity.class).orderByAsc(DepartmentEntity::getId))
-            .stream()
-            .map(DirectoryRepository::view)
-            .toList();
+        return converter.departments(
+            departments.selectList(Wrappers.lambdaQuery(DepartmentEntity.class).orderByAsc(DepartmentEntity::getId))
+        );
     }
 
     List<DirectoryView.Department> archivedDepartments() {
-        return departments.archivedDepartments().stream().map(DirectoryRepository::view).toList();
-    }
-
-    private static DirectoryView.Department view(DepartmentEntity d) {
-        return new DirectoryView.Department(
-            d.getId(),
-            d.getName(),
-            d.getVersion(),
-            d.getCreatedBy(),
-            d.getCreatedAt(),
-            d.getUpdatedBy(),
-            d.getUpdatedAt()
-        );
+        return converter.departments(departments.archivedDepartments());
     }
 
     void addDepartment(String name) {
@@ -76,23 +64,19 @@ class DirectoryRepository {
                 StaffEntity::getEnabled
             )
             .orderByAsc(StaffEntity::getUsername);
-        return staff
-            .selectList(query)
-            .stream()
-            .map(a -> new DirectoryView.Member(a.getUsername(), a.getRoleKey(), a.getDepartmentId(), a.getEnabled()))
-            .toList();
+        return converter.members(staff.selectList(query));
     }
 
     void create(String username, String hash, String role, Long departmentId) {
         staff.insert(new StaffEntity(username, hash, role, departmentId));
     }
 
-    int assign(String username, DirectoryRequests.Assignment assignment) {
+    int assign(AssignmentChange assignment) {
         // 岗位和会话版本原子更新；不能把版本先查出来再加一。
         return staff.update(
             null,
             Wrappers.lambdaUpdate(StaffEntity.class)
-                .eq(StaffEntity::getUsername, username)
+                .eq(StaffEntity::getUsername, assignment.username())
                 .set(StaffEntity::getRoleKey, assignment.role())
                 .set(StaffEntity::getDepartmentId, assignment.departmentId())
                 .set(StaffEntity::getEnabled, assignment.enabled())

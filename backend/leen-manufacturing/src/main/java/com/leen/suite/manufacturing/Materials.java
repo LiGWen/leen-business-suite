@@ -52,7 +52,7 @@ class Materials implements ActionModule {
     Row component(Command c, String actor) {
         Row draft = ledger.lock(c.id(), "product", "草稿");
         String code = c.requiredTitle().toUpperCase(Locale.ROOT);
-        if (!code.matches("[A-Z0-9][A-Z0-9_-]{0,39}")) throw Command.invalid(
+        if (!code.matches("[A-Z0-9][A-Z0-9_-]{0,39}")) throw ManufacturingError.MES_MATERIAL_RULE.reject(
             "物料编码限 1–40 位字母、数字、横线或下划线，以字母或数字开头"
         );
         if (
@@ -60,7 +60,7 @@ class Materials implements ActionModule {
                 .children(draft.id(), "component")
                 .stream()
                 .anyMatch(r -> code.equals(r.title()))
-        ) throw Command.invalid("同一版本不能重复添加物料编码");
+        ) throw ManufacturingError.MES_MATERIAL_RULE.reject("同一版本不能重复添加物料编码");
         return ledger.insert(
             new Ledger.Header("component", "草稿用料", draft.id(), actor),
             Ledger.Content.units(code, c.note(), c.units(1, 1000000))
@@ -74,7 +74,7 @@ class Materials implements ActionModule {
         try {
             id = Long.parseLong(c.requiredTitle());
         } catch (NumberFormatException e) {
-            throw Command.invalid("请选择已发布子件版本");
+            throw ManufacturingError.MES_MATERIAL_RULE.reject("请选择已发布子件版本");
         }
         Row child = ledger.lock(id, "product", "已发布");
         if (
@@ -82,7 +82,7 @@ class Materials implements ActionModule {
                 .children(draft.id(), "assembly")
                 .stream()
                 .anyMatch(r -> child.title().equals(r.title()))
-        ) throw Command.invalid("同一版本不能重复引用同名子件");
+        ) throw ManufacturingError.MES_MATERIAL_RULE.reject("同一版本不能重复引用同名子件");
         Row line = ledger.insert(
             new Ledger.Header("assembly", "草稿用料", draft.id(), actor),
             Ledger.Content.units(child.title(), "固定版本 #" + id + " · V" + child.qty(), c.units(1, 1000000))
@@ -122,7 +122,7 @@ class Materials implements ActionModule {
         Row work = ledger.lock(c.id(), "work", "待领料");
         ledger.serialize("materials");
         var parts = ledger.children(work.id(), "allocation");
-        if (parts.isEmpty()) throw Command.invalid("工单没有预留明细");
+        if (parts.isEmpty()) throw ManufacturingError.MES_MATERIAL_RULE.reject("工单没有预留明细");
         for (Row part : parts) {
             stock.post(ledger.move(part, "已领用"), MovementType.RAW_OUT, actor);
         }
@@ -141,9 +141,11 @@ class Materials implements ActionModule {
         for (var part : parts.entrySet()) {
             String code = part.getKey();
             long required = (long) work.qty() * part.getValue();
-            if (required > Integer.MAX_VALUE) throw Command.invalid("单项用料数量过大，请拆分订单");
+            if (required > Integer.MAX_VALUE) throw ManufacturingError.MES_MATERIAL_RULE.reject(
+                "单项用料数量过大，请拆分订单"
+            );
             long available = stock.availableRaw(code);
-            if (available < required) throw Command.invalid(
+            if (available < required) throw ManufacturingError.MES_INSUFFICIENT_STOCK.reject(
                 code + " 需 " + required + "，可用 " + available + "，缺 " + (required - available) + "。请先收料"
             );
             ledger.insert(

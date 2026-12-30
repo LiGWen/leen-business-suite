@@ -9,9 +9,7 @@ class AccessPolicyTest {
 
     @Test
     void unauthenticatedWorkCannotDefaultToAnAdministratorForAudit() {
-        assertThatThrownBy(AccessPolicy::currentActor).isInstanceOf(
-            org.springframework.web.server.ResponseStatusException.class
-        );
+        assertThatThrownBy(AccessPolicy::currentActor).isInstanceOf(BusinessException.class);
     }
 
     @Test

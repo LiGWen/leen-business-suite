@@ -6,9 +6,7 @@ import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import java.math.BigDecimal;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 /** 费用和采购共用审批流程。双审门槛含本数，已提交的单据不随规则变更而改道。 */
 @Component
@@ -35,9 +33,9 @@ public class Approvals {
         BigDecimal amount = c.money();
         var rules = ledger.lookup("policy", "双审门槛", "生效中");
         boolean dual = !rules.isEmpty() && amount.compareTo(rules.getFirst().amount()) >= 0;
-        if (dual && AccessPolicy.isSupervisor(AccessPolicy.roleOf(actor))) throw Command.invalid(
-            "双审需经理和管理员分别办理，请由经办岗位发起"
-        );
+        if (
+            dual && AccessPolicy.isSupervisor(AccessPolicy.roleOf(actor))
+        ) throw ApprovalError.OA_INVALID_APPROVAL.reject("双审需经理和管理员分别办理，请由经办岗位发起");
         return ledger.insert(
             new Ledger.Header(
                 purchase ? "purchase" : "expense",
@@ -63,8 +61,10 @@ public class Approvals {
             actor.equals(doc.owner()) ||
             (stage.equals("待初审") && !role.equals("manager")) ||
             (stage.equals("待复核") && !role.equals("admin"))
-        ) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "审批岗位不符或不能审批自己的单据");
-        if (!stage.equals("待审批") && c.note().length() > 140) throw Command.invalid("双审意见请控制在 140 字以内");
+        ) throw ApprovalError.OA_APPROVAL_DENIED.reject("审批岗位不符或不能审批自己的单据");
+        if (!stage.equals("待审批") && c.note().length() > 140) throw ApprovalError.OA_INVALID_APPROVAL.reject(
+            "双审意见请控制在 140 字以内"
+        );
         boolean deny = Set.of("deny", "firstDeny", "finalDeny").contains(c.action());
         return ledger.resolve(doc, deny ? "已驳回" : stage.equals("待初审") ? "待复核" : "已通过", c.note());
     }

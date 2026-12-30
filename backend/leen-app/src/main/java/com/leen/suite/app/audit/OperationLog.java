@@ -1,7 +1,7 @@
 package com.leen.suite.app.audit;
 
-import com.leen.suite.kernel.LedgerPage;
 import com.leen.suite.kernel.PageQuery;
+import com.leen.suite.kernel.PageResult;
 import com.leen.suite.persistence.QueryWindow;
 import java.time.OffsetDateTime;
 import org.springframework.stereotype.Repository;
@@ -24,8 +24,8 @@ class OperationLog {
         operations.insert(new OperationMapper.OperationEntity(entry));
     }
 
-    LedgerPage<Entry> search(PageQuery query) {
-        return LedgerPage.search(query, (term, offset, limit) ->
+    PageResult<Entry> search(PageQuery query) {
+        return PageResult.search(query, (term, offset, limit) ->
             operations.search(term, new QueryWindow<>(offset, limit))
         );
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RequestApi } from '../../shared/api'
+import type { PageResult, RequestApi } from '../../shared/api'
 import PagedLedger from '../../shared/PagedLedger.vue'
 import { number } from '../../shared/records'
 
@@ -15,7 +15,7 @@ type Customer = {
 }
 const props = defineProps<{ api: RequestApi; refreshOn: object }>()
 function customers(keyword: string, page: number) {
-  return props.api<{ records: Customer[]; more: boolean }>('crm/customers/search', { keyword, page })
+  return props.api<PageResult<Customer>>('crm/customers/search', { keyword, page })
 }
 </script>
 <template>

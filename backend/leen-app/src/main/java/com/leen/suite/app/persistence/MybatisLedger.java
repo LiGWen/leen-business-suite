@@ -2,13 +2,12 @@ package com.leen.suite.app.persistence;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.leen.suite.kernel.Command;
+import com.leen.suite.kernel.CommonError;
 import com.leen.suite.kernel.Ledger;
 import com.leen.suite.kernel.Row;
 import java.util.List;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
-import org.springframework.web.server.ResponseStatusException;
 
 /** 共享单据仓储。锁、领域明细、状态变更和事件账使用 Workflow 的同一事务。 */
 @Repository
@@ -30,7 +29,7 @@ public class MybatisLedger implements Ledger {
         Row r = find(id);
         if (
             (!kind.equals(r.kind()) && !kind.equals("approval")) || !status.equals(r.status())
-        ) throw new ResponseStatusException(HttpStatus.CONFLICT, "单据类型或状态不符，请刷新后重试");
+        ) throw CommonError.DOCUMENT_CONFLICT.reject("单据类型或状态不符，请刷新后重试");
         return r;
     }
 

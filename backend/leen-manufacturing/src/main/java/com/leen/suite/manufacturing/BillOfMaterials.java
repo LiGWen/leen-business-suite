@@ -1,6 +1,5 @@
 package com.leen.suite.manufacturing;
 
-import com.leen.suite.kernel.Command;
 import com.leen.suite.manufacturing.repository.MaterialRepository.Part;
 import java.util.*;
 
@@ -29,7 +28,7 @@ final class BillOfMaterials {
     }
 
     private Recipe expand(long id, int level) {
-        if (level > 8) throw Command.invalid("产品清单最多 8 层");
+        if (level > 8) throw ManufacturingError.MES_INVALID_BOM.reject("产品清单最多 8 层");
         if (cache.containsKey(id)) return cache.get(id);
         Map<String, Integer> parts = new TreeMap<>();
         Set<String> products = new HashSet<>();
@@ -39,15 +38,17 @@ final class BillOfMaterials {
                 add(parts, line.code(), line.units());
             } else {
                 Recipe child = expand(line.child(), level + 1);
-                if (child.parts().isEmpty()) throw Command.invalid("子件必须有结构化用料");
+                if (child.parts().isEmpty()) throw ManufacturingError.MES_INVALID_BOM.reject("子件必须有结构化用料");
                 products.addAll(child.products());
                 depth = Math.max(depth, child.depth() + 1);
                 child.parts().forEach((code, qty) -> add(parts, code, (long) qty * line.units()));
             }
         }
         // 命中缓存时不会继续递归，仍须用子树深度校验完整路径，避免从更深层复用时超限。
-        if (depth > 8) throw Command.invalid("产品清单最多 8 层");
-        if (!products.add(names.get(id))) throw Command.invalid("清单不能直接或间接引用同名产品");
+        if (depth > 8) throw ManufacturingError.MES_INVALID_BOM.reject("产品清单最多 8 层");
+        if (!products.add(names.get(id))) throw ManufacturingError.MES_INVALID_BOM.reject(
+            "清单不能直接或间接引用同名产品"
+        );
         Recipe result = new Recipe(parts, products, depth);
         cache.put(id, result);
         return result;
@@ -55,7 +56,7 @@ final class BillOfMaterials {
 
     private static void add(Map<String, Integer> parts, String code, long units) {
         long total = parts.getOrDefault(code, 0) + units;
-        if (total > 1000000) throw Command.invalid(code + " 展开后单件用量超过 100 万");
+        if (total > 1000000) throw ManufacturingError.MES_INVALID_BOM.reject(code + " 展开后单件用量超过 100 万");
         parts.put(code, (int) total);
     }
 }

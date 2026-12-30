@@ -1,8 +1,8 @@
 package com.leen.suite.app;
 
-import com.leen.suite.kernel.Command;
+import com.leen.suite.app.ActionConverter.ActionRequest;
+import com.leen.suite.app.ActionConverter.ActionView;
 import com.leen.suite.kernel.Operation;
-import com.leen.suite.kernel.Row;
 import com.leen.suite.reporting.Dashboard;
 import com.leen.suite.reporting.DashboardQuery;
 import jakarta.validation.Valid;
@@ -16,10 +16,12 @@ class SuiteApi {
 
     private final Workflow workflow;
     private final DashboardQuery query;
+    private final ActionConverter converter;
 
-    SuiteApi(Workflow workflow, DashboardQuery query) {
+    SuiteApi(Workflow workflow, DashboardQuery query, ActionConverter converter) {
         this.workflow = workflow;
         this.query = query;
+        this.converter = converter;
     }
 
     @GetMapping("/state")
@@ -29,7 +31,8 @@ class SuiteApi {
 
     @Operation("business.action")
     @PostMapping("/actions")
-    public Row action(Principal user, @Valid @RequestBody Command command) {
-        return workflow.execute(user.getName(), command);
+    public ActionView action(Principal user, @Valid @RequestBody ActionRequest request) {
+        var result = workflow.execute(user.getName(), converter.command(request));
+        return converter.view(result);
     }
 }

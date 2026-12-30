@@ -54,6 +54,12 @@
 2. 旧单号、状态、父单和账号不变。抽查同名不同销售的客户、旧报价及工单数量；用[第八课](ledgers.md)的核对方法检查收发流水和原料预留。外部报表若直接查 `document`，需切到 `document_read`；新商机、跟进、订单和工单不再双写旧业务字段。回退时用升级前备份配套旧 JAR，先处理切换后产生的新数据。
 3. 客户档案与库存流水采用服务端分页，其他工作台记录仍在浏览器分页。`GET /api/me` 的 `ledgers` 表示可查询的台账。`GET /api/crm/customers?keyword=海岚&page=1` 按客户名搜索；`GET /api/wms/movements?keyword=SEAL&page=1` 按物料编码或品名搜索。每页最多 10 行，返回 `records` 和是否还有下一页 `more`。关键词最多 120 字，页码 1–1000000，按字面子串匹配，不区分英文大小写。接口独立检查会话权限。
 
+## v0.11 接口升级
+
+从 v0.10 升级不增加数据库迁移或环境变量，沿用 V11。前端使用 Node 22.13+（22 系列），构建会运行原生 TypeScript 请求测试。后端编译时使用 MapStruct 1.6.3。部署前先备份并在副本验证；先升级后端再发布前端，反向代理需透传 `X-Leen-Api`、`X-Leen`、`X-Request-Id` 和 `Vary`，不要缓存登录态响应。内嵌前端的 JAR 整包替换即可。回退时先撤新版前端或一起恢复旧包，再刷新浏览器。跨更早版本仍需按原流程恢复匹配的数据库备份。
+
+下文接口按原始业务数据描述。带 `X-Leen-Api: 2` 时从 `data` 读取，失败看 HTTP 状态、`code`、`message` 和 `requestId`；默认保留旧格式。详见[新旧接口对照](api.md)。
+
 ## v0.10 部门升级
 
 从 v0.9 升级：停写并备份应用和数据库，用副本启动新包，确认 Flyway 完成 V11。核对原部门编号、名称和账号归属；原部门版本为 1、在用、未知审计信息为空。用测试部门按[双窗口练习](directory.md)验证更名、归档、恢复，再验证原账号登录与台账翻页。建议清理旧会话并刷新前端。回退前核对并导出新写入，成对恢复旧应用和旧库；旧代码无法识别归档状态，不能直接接入已升级的库。
@@ -76,13 +82,13 @@
 
 - 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
 
-- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.10.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.10.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.11.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.11.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
 - `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V11，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
 - `node tools/check-guides.mjs` 检查文档相对链接和视频索引。安装 tools 依赖后，加 `--decode` 可用 FFmpeg 逐个完整解码视频。
-- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory`、`--ledgers` 或 `--foundation` 可分别只演练第四、五、六、八、九课，`--departments` 单独演练双窗口冲突和部门归档。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
+- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory`、`--ledgers` 或 `--foundation` 可分别只演练第四、五、六、八、九课，`--departments` 单独演练双窗口冲突和部门归档，`--api` 演练第十课的业务拒绝和会话失效。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
 
 ## 服务端接口
 

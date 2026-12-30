@@ -28,7 +28,9 @@ record Equipment(Ledger ledger) implements ActionModule {
         String kind = line ? "line" : "device",
             status = line ? "可排程" : "监测中";
         ledger.serialize(kind);
-        if (!ledger.lookup(kind, c.requiredTitle(), status).isEmpty()) throw Command.invalid("名称已存在");
+        if (
+            !ledger.lookup(kind, c.requiredTitle(), status).isEmpty()
+        ) throw ManufacturingError.MES_DUPLICATE_NAME.reject("名称已存在");
         return ledger.insert(
             new Ledger.Header(kind, status, null, actor),
             Ledger.Content.units(c.title(), c.note(), c.units(1, 100000000))

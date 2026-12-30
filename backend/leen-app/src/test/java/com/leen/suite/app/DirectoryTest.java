@@ -94,6 +94,194 @@ class DirectoryTest {
         return send(post("/api/actions").session(session), body);
     }
 
+    @org.junit.jupiter.api.Nested
+    class ApiContract {
+
+        /** 核对 HTTP 状态及响应头和响应体共用的请求编号。 */
+        private ResultActions contract(ResultActions result, int statusCode, String code) throws Exception {
+            var response = result.andExpect(status().is(statusCode)).andReturn().getResponse();
+            String id = response.getHeader("X-Request-Id");
+            assertThat(id).isNotBlank();
+            var body = json.readTree(response.getContentAsByteArray());
+            assertThat(body.size()).isEqualTo(4);
+            assertThat(body.path("code").asText()).isEqualTo(code);
+            assertThat(body.path("requestId").asText()).isEqualTo(id);
+            assertThat(body.path("message").asText()).isNotBlank();
+            assertThat(body.has("data")).isTrue();
+            assertThat(body.path("data").isNull()).isEqualTo(statusCode >= 400);
+            return result;
+        }
+
+        @Test
+        void negotiatedLoginAndFilterErrorsKeepHttpSemantics() throws Exception {
+            contract(mvc.perform(get("/api/me").header("X-Leen-Api", 2)), 401, "UNAUTHENTICATED");
+            mvc.perform(get("/api/me")).andExpect(status().isUnauthorized()).andExpect(content().string(""));
+            contract(
+                send(post("/api/login").header("X-Leen-Api", 2), Map.of("username", "sales", "password", password)),
+                401,
+                "IAM_LOGIN_FAILED"
+            ).andExpect(content().string(not(containsString(password))));
+            var login = contract(
+                send(
+                    post("/api/login").header("X-Leen-Api", 2),
+                    Map.of("username", "sales", "password", "isolated-test-only")
+                ),
+                200,
+                "OK"
+            )
+                .andExpect(jsonPath("$.data.username").value("sales"))
+                .andReturn();
+            var sales = (MockHttpSession) login.getRequest().getSession(false);
+            contract(mvc.perform(get("/api/admin/directory").session(sales).header("X-Leen-Api", 2)), 403, "FORBIDDEN");
+            contract(mvc.perform(post("/api/actions").session(sales).header("X-Leen-Api", 2)), 403, "FORBIDDEN");
+            contract(
+                send(post("/api/actions").session(sales).header("X-Leen-Api", 2), Map.of("action", "pay")),
+                403,
+                "FORBIDDEN"
+            );
+            contract(mvc.perform(get("/api/me").session(sales).header("X-Leen-Api", 2)), 200, "OK");
+            mvc.perform(get("/actuator/health").header("X-Leen-Api", 2))
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        void newActionAndPageResponsesCoexistWithLegacyGetAndPost() throws Exception {
+            var sales = login("sales", "isolated-test-only");
+            var body = Map.of("action", "lead", "title", "  新客户  ", "detail", "传动轴", "qty", 2, "amount", 99);
+            var response = contract(send(post("/api/actions").session(sales).header("X-Leen-Api", 2), body), 200, "OK")
+                .andExpect(jsonPath("$.data.title").value("新客户"))
+                .andExpect(jsonPath("$.data.owner").value("sales"))
+                .andExpect(jsonPath("$.data.amount").value(99))
+                .andReturn()
+                .getResponse();
+            String id = response.getHeader("X-Request-Id");
+            contract(
+                send(
+                    post("/api/admin/operations/search").session(admin).header("X-Leen-Api", 2),
+                    Map.of("keyword", id)
+                ),
+                200,
+                "OK"
+            )
+                .andExpect(jsonPath("$.data.records[0].operation").value("business.lead"))
+                .andExpect(jsonPath("$.data.records[0].requestId").value(id));
+            String path = "/api/crm/customers";
+            var legacy = mvc
+                .perform(get(path).session(sales))
+                .andExpect(jsonPath("$.records.length()").value(1))
+                .andExpect(jsonPath("$.more").value(false))
+                .andExpect(jsonPath("$.page").doesNotExist())
+                .andReturn()
+                .getResponse();
+            send(post(path + "/search").session(sales), Map.of()).andExpect(
+                content().bytes(legacy.getContentAsByteArray())
+            );
+            contract(
+                send(
+                    post(path + "/search")
+                        .session(sales)
+                        .header("X-Leen-Api", 2),
+                    Map.of()
+                ),
+                200,
+                "OK"
+            )
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andExpect(jsonPath("$.data.records.length()").value(1))
+                .andExpect(jsonPath("$.data.more").value(false));
+            contract(mvc.perform(get(path).param("page", "2").session(sales).header("X-Leen-Api", 2)), 200, "OK")
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.records").isEmpty());
+        }
+
+        @Test
+        void businessAndMvcFailuresAreClassifiedWithoutLeakingInput() throws Exception {
+            String path = "/api/admin/departments";
+            var duplicate = Map.of("name", "生产一部");
+            send(post(path).session(admin), duplicate)
+                .andExpect(jsonPath("$.code").value("BUSINESS_400"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+            contract(send(post(path).session(admin).header("X-Leen-Api", 2), duplicate), 400, "IAM_DEPARTMENT_EXISTS");
+            contract(
+                send(
+                    put(path + "/" + departmentId)
+                        .session(admin)
+                        .header("X-Leen-Api", 2),
+                    Map.of("version", 9, "name", "新名称")
+                ),
+                409,
+                "IAM_DEPARTMENT_CONFLICT"
+            );
+            contract(send(post(path).session(admin).header("X-Leen-Api", 2), Map.of("name", "")), 400, "VALIDATION");
+            contract(
+                send(
+                    put(path + "/wrong")
+                        .session(admin)
+                        .header("X-Leen-Api", 2),
+                    duplicate
+                ),
+                400,
+                "VALIDATION"
+            );
+            contract(
+                send(
+                    post("/api/actions").session(admin).header("X-Leen-Api", 2),
+                    Map.of("action", "lead", "owner", password)
+                ),
+                400,
+                "INVALID_JSON"
+            ).andExpect(content().string(not(containsString(password))));
+            contract(
+                send(
+                    post("/api/actions").session(admin).header("X-Leen-Api", 2),
+                    Map.of("action", "lead", "title", "客户", "qty", 2)
+                ),
+                400,
+                "CRM_INVALID_QUOTE"
+            );
+            contract(
+                mvc.perform(get("/api/actions").session(admin).header("X-Leen-Api", 2)),
+                405,
+                "METHOD_NOT_ALLOWED"
+            ).andExpect(header().string("Allow", containsString("POST")));
+            contract(mvc.perform(get("/api/missing").session(admin).header("X-Leen-Api", 2)), 404, "NOT_FOUND");
+            contract(
+                mvc.perform(
+                    post(path)
+                        .session(admin)
+                        .header("X-Leen-Api", 2)
+                        .header("X-Leen", 1)
+                        .contentType("text/plain")
+                        .content("wrong")
+                ),
+                415,
+                "UNSUPPORTED_MEDIA_TYPE"
+            );
+        }
+
+        @Test
+        void directoryViewExposesOnlyThePublicAssignmentFields() throws Exception {
+            create("sample.user", "sales").andExpect(status().isOk());
+            change("sample.user", "office", false);
+            var response = contract(
+                mvc.perform(get("/api/admin/directory").session(admin).header("X-Leen-Api", 2)),
+                200,
+                "OK"
+            )
+                .andReturn()
+                .getResponse();
+            var member = json.readTree(response.getContentAsByteArray()).at("/data/users/0");
+            assertThat(member.size()).isEqualTo(4);
+            assertThat(member.path("username").asText()).isEqualTo("sample.user");
+            assertThat(member.path("role").asText()).isEqualTo("office");
+            assertThat(member.path("departmentId").asLong()).isEqualTo(departmentId);
+            assertThat(member.path("enabled").booleanValue()).isFalse();
+            assertThat(member.path("enabled").isBoolean()).isTrue();
+        }
+    }
+
     @Test
     void departmentChangesKeepCreationAuditAndRejectStaleVersions() throws Exception {
         String path = "/api/admin/departments/" + departmentId;

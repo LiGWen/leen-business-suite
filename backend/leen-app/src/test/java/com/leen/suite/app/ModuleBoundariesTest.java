@@ -2,6 +2,7 @@ package com.leen.suite.app;
 
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
+import com.leen.suite.kernel.ErrorCode;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,30 @@ class ModuleBoundariesTest {
     }
 
     @Test
+    void publicErrorCodesAreUniqueAcrossModules() {
+        var classes = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.leen.suite");
+        var names = new java.util.HashSet<String>();
+        names.add("OK");
+        for (var type : classes) {
+            if (!type.isEnum() || !type.isAssignableTo(ErrorCode.class)) continue;
+            for (var value : type.reflect().getEnumConstants()) {
+                var code = (ErrorCode) value;
+                org.assertj.core.api.Assertions.assertThat(names.add(code.name()))
+                    .as("错误码重复：%s", code.name())
+                    .isTrue();
+                org.assertj.core.api.Assertions.assertThat(code.status()).isBetween(400, 599);
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(names).contains(
+            "FORBIDDEN",
+            "CRM_INVALID_QUOTE",
+            "IAM_DEPARTMENT_CONFLICT"
+        );
+    }
+
+    @Test
     void businessModulesAreIndependentAndOnlyTheAppWiresEverything() {
         var classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -77,6 +102,14 @@ class ModuleBoundariesTest {
                 "org.mybatis..",
                 "com.leen.suite.persistence.."
             )
+            .check(classes);
+        com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
+            .that()
+            .resideInAnyPackage("..kernel..", "..domain..", "..application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage("org.springframework.web..", "org.springframework.http..", "org.mapstruct..")
+            .because("业务拒绝使用错误码；HTTP 和对象映射留在适配层")
             .check(classes);
         var architecture = layeredArchitecture()
             .consideringOnlyDependenciesInAnyPackage("com.leen.suite..")

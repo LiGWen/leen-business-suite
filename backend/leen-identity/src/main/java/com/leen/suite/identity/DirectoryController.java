@@ -11,12 +11,14 @@ import org.springframework.web.bind.annotation.*;
 class DirectoryController {
 
     private final DirectoryService directory;
+    private final DirectoryConverter converter;
 
-    DirectoryController(DirectoryService directory) {
+    DirectoryController(DirectoryService directory, DirectoryConverter converter) {
         this.directory = directory;
+        this.converter = converter;
     }
 
-    record Result(boolean ok) {}
+    record Acknowledgement(boolean ok) {}
 
     @GetMapping("/directory")
     DirectoryView directory() {
@@ -25,43 +27,43 @@ class DirectoryController {
 
     @Operation("department.create")
     @PostMapping("/departments")
-    public Result add(@Valid @RequestBody NewDepartment input) {
-        directory.addDepartment(input);
-        return new Result(true);
+    public Acknowledgement add(@Valid @RequestBody NewDepartment input) {
+        directory.addDepartment(input.name());
+        return new Acknowledgement(true);
     }
 
     @Operation("department.rename")
     @PutMapping("/departments/{id}")
-    public Result rename(@PathVariable long id, @Valid @RequestBody RenameDepartment input) {
-        directory.rename(id, input);
-        return new Result(true);
+    public Acknowledgement rename(@PathVariable long id, @Valid @RequestBody RenameDepartment input) {
+        directory.rename(converter.rename(id, input));
+        return new Acknowledgement(true);
     }
 
     @Operation("department.archive")
     @PostMapping("/departments/{id}/archive")
-    public Result archive(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
+    public Acknowledgement archive(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
         directory.archive(id, input.version());
-        return new Result(true);
+        return new Acknowledgement(true);
     }
 
     @Operation("department.restore")
     @PostMapping("/departments/{id}/restore")
-    public Result restore(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
+    public Acknowledgement restore(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
         directory.restore(id, input.version());
-        return new Result(true);
+        return new Acknowledgement(true);
     }
 
     @Operation("account.create")
     @PostMapping("/users")
-    public Result create(@Valid @RequestBody NewUser input) {
-        directory.create(input);
-        return new Result(true);
+    public Acknowledgement create(@Valid @RequestBody NewUser input) {
+        directory.create(converter.registration(input));
+        return new Acknowledgement(true);
     }
 
     @Operation("account.assign")
     @PutMapping("/users/{username}")
-    public Result assign(@PathVariable String username, @Valid @RequestBody Assignment input) {
-        directory.update(username, input);
-        return new Result(true);
+    public Acknowledgement assign(@PathVariable String username, @Valid @RequestBody Assignment input) {
+        directory.update(converter.assignment(username, input));
+        return new Acknowledgement(true);
     }
 }

@@ -2,7 +2,7 @@ import { computed, onMounted, ref } from 'vue'
 import type ActionDialog from './ActionDialog.vue'
 import type DirectoryPanel from '../features/identity/DirectoryPanel.vue'
 import type RecordTable from './RecordTable.vue'
-import { createApi } from '../shared/api'
+import { ApiError, createApi } from '../shared/api'
 import type { FormValues } from '../shared/feature'
 import { kinds, type User, type Row, type Snapshot } from '../shared/domain'
 import { actions, home, modules } from './catalog'
@@ -44,7 +44,11 @@ export function useWorkbench() {
     data.value = initial()
     switchTo('crm')
   }
-  const api = createApi(clear)
+  const api = createApi((failure) => {
+    clear()
+    // 子面板会随会话一同卸载，登录页也要能显示失效原因和请求编号。
+    error.value = failure.message
+  })
   async function run(task: () => Promise<void>) {
     if (busy.value) return
     busy.value = true
@@ -76,8 +80,14 @@ export function useWorkbench() {
     })
   }
   onMounted(async () => {
-    await run(async () => enter(await api<User>('me')))
-    if (!user.value && error.value === '请重新登录') error.value = ''
+    await run(async () => {
+      const account = await api<User>('me').catch((e) => {
+        // 首次打开没有会话是正常情况，不能吞掉登录后加载数据时的异常。
+        if (!(e instanceof ApiError && e.status === 401)) throw e
+        error.value = ''
+      })
+      if (account) await enter(account)
+    })
     ready.value = true
   })
   function open(name: string, row?: Row) {

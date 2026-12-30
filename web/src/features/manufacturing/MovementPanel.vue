@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RequestApi } from '../../shared/api'
+import type { PageResult, RequestApi } from '../../shared/api'
 import PagedLedger from '../../shared/PagedLedger.vue'
 import { number, time } from '../../shared/records'
 
@@ -15,7 +15,7 @@ type Movement = {
 const props = defineProps<{ api: RequestApi; refreshOn: object }>()
 const emit = defineEmits<{ trace: [id: number] }>()
 function movements(keyword: string, page: number) {
-  return props.api<{ records: Movement[]; more: boolean }>('wms/movements/search', { keyword, page })
+  return props.api<PageResult<Movement>>('wms/movements/search', { keyword, page })
 }
 </script>
 <template>

@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import type { PageResult } from './api'
 import { ref, shallowRef, watch } from 'vue'
 
 /** 业务模块负责字段和查询地址，公共组件只管理翻页、搜索及异步请求状态。 */
@@ -6,7 +7,7 @@ const props = defineProps<{
   title: string
   prompt: string
   refreshOn: object
-  query: (keyword: string, page: number) => Promise<{ records: T[]; more: boolean }>
+  query: (keyword: string, page: number) => Promise<PageResult<T>>
 }>()
 const draft = ref('')
 const keyword = ref('')
@@ -26,7 +27,7 @@ async function load(target: number) {
     const result = await props.query(keyword.value, target)
     if (version !== current) return
     rows.value = result.records
-    page.value = target
+    page.value = result.page
     more.value = result.more
   } catch (e) {
     if (version === current) error.value = (e as Error).message

@@ -3,11 +3,16 @@
   <parent>
     <groupId>com.leen</groupId>
     <artifactId>leen-parent</artifactId>
-    <version>0.10.0</version>
+    <version>0.11.0</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>leen-app</artifactId>
   <dependencies>
+    <dependency>
+      <groupId>org.mapstruct</groupId>
+      <artifactId>mapstruct</artifactId>
+      <version>${mapstruct.version}</version>
+    </dependency>
     <!-- 只有启动工程负责装配完整套件。 -->
     <dependency>
       <groupId>com.leen</groupId>

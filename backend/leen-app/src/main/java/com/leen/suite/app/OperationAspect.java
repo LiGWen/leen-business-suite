@@ -1,7 +1,7 @@
 package com.leen.suite.app;
 
+import com.leen.suite.app.ActionConverter.ActionRequest;
 import com.leen.suite.app.audit.RequestTrace;
-import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Operation;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.*;
@@ -27,7 +27,7 @@ class OperationAspect {
         var request = context.getRequest();
         String key = marker.value();
         for (Object arg : call.getArgs()) {
-            if (arg instanceof Command command && actions.names().contains(command.action())) {
+            if (arg instanceof ActionRequest command && actions.names().contains(command.action())) {
                 key = "business." + command.action();
             }
         }

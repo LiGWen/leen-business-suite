@@ -3,10 +3,10 @@ package com.leen.suite.app;
 import static org.assertj.core.api.Assertions.*;
 
 import com.leen.suite.kernel.ActionModule;
+import com.leen.suite.kernel.BusinessException;
 import com.leen.suite.kernel.Command;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class ActionRegistryTest {
 
@@ -24,7 +24,7 @@ class ActionRegistryTest {
         var registry = new ActionRegistry(List.of());
         var command = new Command("ask", null, null, null, null, null);
         assertThatThrownBy(() -> registry.dispatch(command, "admin"))
-            .isInstanceOf(ResponseStatusException.class)
+            .isInstanceOf(BusinessException.class)
             .hasMessageContaining("未知操作");
     }
 }

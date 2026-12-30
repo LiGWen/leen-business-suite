@@ -39,7 +39,7 @@ class Fulfillment implements ActionModule {
     Row close(Command c) {
         Row order = ledger.lock(c.id(), "order", "已排产");
         long signed = shipments.signedUnits(order.id());
-        if (signed != order.qty()) throw Command.invalid(
+        if (signed != order.qty()) throw FulfillmentError.OMS_INCOMPLETE_DELIVERY.reject(
             "本单已签收 " + signed + " / " + order.qty() + " 件，未齐套不能结单"
         );
         return ledger.move(order, "已结单");

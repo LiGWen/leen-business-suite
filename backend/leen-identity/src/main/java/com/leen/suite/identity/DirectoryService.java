@@ -1,13 +1,12 @@
 package com.leen.suite.identity;
 
 import com.leen.suite.kernel.AccessPolicy;
+import com.leen.suite.kernel.BusinessException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** 一个账号绑定一个岗位和一个部门。部门用于归属展示，不等价于租户或数据隔离边界。 */
 @Service
@@ -34,32 +33,33 @@ class DirectoryService {
     }
 
     @Transactional
-    public void addDepartment(DirectoryRequests.NewDepartment input) {
-        String name = input.name().strip();
+    public void addDepartment(String departmentName) {
+        String name = departmentName.strip();
         try {
             directory.addDepartment(name);
         } catch (DuplicateKeyException duplicate) {
-            throw invalid("该部门已经存在（含已归档部门）");
+            throw IdentityError.IAM_DEPARTMENT_EXISTS.reject("该部门已经存在（含已归档部门）");
         }
         audit.management("新增部门：" + name);
     }
 
     @Transactional
-    public void rename(long id, DirectoryRequests.RenameDepartment input) {
-        String name = input.name().strip();
+    public void rename(DirectoryCommands.Rename input) {
         try {
-            if (!directory.rename(id, input.version(), name)) throw staleDepartment();
+            if (!directory.rename(input.id(), input.version(), input.name())) throw staleDepartment();
         } catch (DuplicateKeyException duplicate) {
-            throw invalid("该部门已经存在（含已归档部门）");
+            throw IdentityError.IAM_DEPARTMENT_EXISTS.reject("该部门已经存在（含已归档部门）");
         }
-        audit.management("部门 #" + id + " 更名为：" + name);
+        audit.management("部门 #" + input.id() + " 更名为：" + input.name());
     }
 
     @Transactional
     public void archive(long id, long version) {
         // 与新建账号、调入共用同一把部门行锁，防止检查为空后又有人调入。
         if (!directory.lockActive(id)) throw staleDepartment();
-        if (directory.hasMembers(id)) throw invalid("请先转移部门下的全部账号（含停用账号）");
+        if (directory.hasMembers(id)) throw IdentityError.IAM_DEPARTMENT_IN_USE.reject(
+            "请先转移部门下的全部账号（含停用账号）"
+        );
         if (!directory.changeArchiveState(id, version, true)) throw staleDepartment();
         audit.management("归档部门 #" + id);
     }
@@ -70,12 +70,12 @@ class DirectoryService {
         audit.management("恢复部门 #" + id);
     }
 
-    private ResponseStatusException staleDepartment() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "部门版本或状态已变更，请刷新后重试");
+    private BusinessException staleDepartment() {
+        return IdentityError.IAM_DEPARTMENT_CONFLICT.reject("部门版本或状态已变更，请刷新后重试");
     }
 
     @Transactional
-    public void create(DirectoryRequests.NewUser input) {
+    public void create(DirectoryCommands.Registration input) {
         String username = input.username();
         if (AccessPolicy.ROLES.contains(username)) throw invalid("不能占用内置账号");
         if (!AccountLookup.validPassword(input.password())) throw invalid(
@@ -93,18 +93,10 @@ class DirectoryService {
     }
 
     @Transactional
-    public void update(String username, DirectoryRequests.Assignment input) {
+    public void update(AssignmentChange input) {
         validateAssignment(input.role(), input.departmentId());
-        if (directory.assign(username, input) == 0) throw invalid("找不到个人账号，内置账号不在此处管理");
-        audit.management(
-            "更新账号 " +
-                username +
-                " · " +
-                input.role() +
-                " · 部门 #" +
-                input.departmentId() +
-                (input.enabled() ? " · 启用" : " · 停用")
-        );
+        if (directory.assign(input) == 0) throw invalid("找不到个人账号，内置账号不在此处管理");
+        audit.management(input.auditMessage());
     }
 
     private void validateAssignment(String role, Long departmentId) {
@@ -114,7 +106,7 @@ class DirectoryService {
         if (departmentId == null || !directory.lockActive(departmentId)) throw invalid("请选择已有部门");
     }
 
-    private ResponseStatusException invalid(String message) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    private BusinessException invalid(String message) {
+        return IdentityError.IAM_INVALID_ACCOUNT.reject(message);
     }
 }

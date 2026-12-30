@@ -2,7 +2,7 @@ package com.leen.suite.identity;
 
 import jakarta.validation.constraints.*;
 
-/** 控制器和服务共用不可变入参；用户名来自更新路径，操作者来自会话。 */
+/** 控制器入参，仅负责 HTTP 字段校验；用户名来自更新路径，操作者来自会话。 */
 final class DirectoryRequests {
 
     private DirectoryRequests() {}

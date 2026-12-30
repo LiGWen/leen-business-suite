@@ -50,7 +50,9 @@ class Planning implements ActionModule {
         ledger.serialize("product");
         Row draft = ledger.lock(c.id(), "product", "草稿");
         for (Row old : ledger.lookup("product", draft.title(), "已发布")) {
-            if (old.qty() >= draft.qty()) throw Command.invalid("已有更新版本发布，请创建新版本");
+            if (old.qty() >= draft.qty()) throw ManufacturingError.MES_PLAN_REJECTED.reject(
+                "已有更新版本发布，请创建新版本"
+            );
             ledger.move(old, "已归档");
         }
         for (String kind : java.util.List.of("component", "assembly"))
@@ -76,7 +78,9 @@ class Planning implements ActionModule {
             return materials.reserve(work, products.isEmpty() ? null : products.getFirst().id(), null, false, actor);
         }
         ledger.serialize("line");
-        if (products.isEmpty()) throw Command.invalid("请在产品版本中发布与订单产品同名的版本");
+        if (products.isEmpty()) throw ManufacturingError.MES_PLAN_REJECTED.reject(
+            "请在产品版本中发布与订单产品同名的版本"
+        );
         Row product = products.getFirst();
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         Slot chosen = workOrders
@@ -89,8 +93,10 @@ class Planning implements ActionModule {
                 return new Slot(capacity.id(), capacity.title(), start, start.plusDays(days - 1));
             })
             .min(java.util.Comparator.comparing(Slot::end).thenComparingLong(Slot::line))
-            .orElseThrow(() -> Command.invalid("请先配置产线及日产能"));
-        if (chosen.end().isAfter(today.plusYears(10))) throw Command.invalid("排程超过十年，请核对产能与数量");
+            .orElseThrow(() -> ManufacturingError.MES_PLAN_REJECTED.reject("请先配置产线及日产能"));
+        if (chosen.end().isAfter(today.plusYears(10))) throw ManufacturingError.MES_PLAN_REJECTED.reject(
+            "排程超过十年，请核对产能与数量"
+        );
         String note =
             "订单 #" +
             order.id() +

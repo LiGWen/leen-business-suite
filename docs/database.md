@@ -1,6 +1,6 @@
 # 数据库字典与迁移规范
 
-迁移唯一入口为 [leen-app 的 Flyway 目录](../backend/leen-app/src/main/resources/db/migration/)。默认 H2 使用 PostgreSQL 兼容模式；持续集成另用 PostgreSQL 17。v0.10 有 17 张应用表、82 个字段和 2 个查询视图，不含 Flyway 自管历史表。完整逐列中文定义见 [V8](../backend/leen-app/src/main/resources/db/migration/V8__schema_comments.sql)、[V9](../backend/leen-app/src/main/resources/db/migration/V9__operation_log.sql) 和 [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql)，类型、外键及约束见每一版原始建表脚本。
+迁移唯一入口为 [leen-app 的 Flyway 目录](../backend/leen-app/src/main/resources/db/migration/)。默认 H2 使用 PostgreSQL 兼容模式；持续集成另用 PostgreSQL 17。v0.11 沿用 v0.10 的 17 张应用表、82 个字段和 2 个查询视图，不含 Flyway 自管历史表。完整逐列中文定义见 [V8](../backend/leen-app/src/main/resources/db/migration/V8__schema_comments.sql)、[V9](../backend/leen-app/src/main/resources/db/migration/V9__operation_log.sql) 和 [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql)，类型、外键及约束见每一版原始建表脚本。
 
 ## 如何找表
 

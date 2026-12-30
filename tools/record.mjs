@@ -1,3 +1,4 @@
+import { apiCourse } from './api-course.mjs'
 import { departmentCourse } from './departments.mjs'
 import { checkLoginForm, directoryCourse } from './directory.mjs'
 import { financeCourse } from './finance.mjs'
@@ -28,7 +29,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'backend/leen-app/target/leen-suite-0.10.0.jar',
+    'backend/leen-app/target/leen-suite-0.11.0.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',
@@ -350,7 +351,8 @@ try {
   const onlyLedgers = process.argv.includes('--ledgers')
   const onlyFoundation = process.argv.includes('--foundation')
   const onlyDepartments = process.argv.includes('--departments')
-  const all = !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers && !onlyFoundation && !onlyDepartments
+  const onlyApi = process.argv.includes('--api')
+  const all = !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers && !onlyFoundation && !onlyDepartments && !onlyApi
   if (all) await baseCourse()
   if (all || onlyMaterials) await materialsCourse(chapter)
   if (all || onlyFinance) await financeCourse(chapter)
@@ -361,6 +363,7 @@ try {
   if (all || onlyLedgers) await ledgerCourse(chapter)
   if (all || onlyFoundation) await foundationCourse(chapter)
   if (all || onlyDepartments) await departmentCourse(chapter)
+  if (all || onlyApi) await apiCourse(chapter)
   let srm = false
   for (const [name, path] of files) {
     const slug = name === 'srm' && srm ? 'srm-arrival' : name

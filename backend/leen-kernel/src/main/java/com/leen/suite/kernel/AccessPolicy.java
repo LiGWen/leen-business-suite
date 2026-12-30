@@ -1,9 +1,7 @@
 package com.leen.suite.kernel;
 
 import java.util.*;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.server.ResponseStatusException;
 
 /** 岗位权限的唯一配置。前端用同一份清单显示入口，写入时仍由服务端独立校验。 */
 public final class AccessPolicy {
@@ -130,7 +128,7 @@ public final class AccessPolicy {
     /** 同岗不代表可以代办。销售跟进、人事变动和采购结算还必须核对原单经办账号。 */
     public static void requireOwner(Row row, String actor) {
         if (!roleOf(actor).equals("admin") && !actor.equals(row.owner())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能操作自己的记录");
+            throw CommonError.FORBIDDEN.reject("只能操作自己的记录");
         }
     }
 
@@ -138,7 +136,7 @@ public final class AccessPolicy {
         if (!actions(roleOf(actor)).contains(action)) throw forbidden();
     }
 
-    private static ResponseStatusException forbidden() {
-        return new ResponseStatusException(HttpStatus.FORBIDDEN, "当前账号无权执行此操作");
+    private static BusinessException forbidden() {
+        return CommonError.FORBIDDEN.reject("当前账号无权执行此操作");
     }
 }

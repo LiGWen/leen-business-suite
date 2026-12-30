@@ -38,7 +38,7 @@ for (const module of readdirSync('.').filter(name => name.startsWith('leen-'))) 
     assert.ok(!/"(?:"")?\s*(?:select\s|insert\s+into\s|update\s+\w+\s+set\s|delete\s+from\s|(?:create|alter|drop)\s+(?:table|view|schema|index)\s|with\s+\w+\s+as\s*\()/i.test(java), `禁止内联 SQL: ${file}`)
     if (path.startsWith('main/')) {
       assert.doesNotMatch(java, /@(Select|Insert|Update|Delete)(?:Provider)?\b|\b(?:JdbcTemplate|JdbcClient|SqlFiles)\b|\.(?:last|apply|setSql)\s*\(/, file)
-      if (/@Mapper\b/.test(java)) {
+      if (/@Mapper\b/.test(java) && /import org\.apache\.ibatis\.annotations\.(Mapper|\*);/.test(java)) {
         const name = path.slice('main/java/'.length, -5).replaceAll('/', '.')
         assert.ok(name.startsWith(`com.leen.suite.${module.slice(5)}.`), `跨模块 Mapper: ${file}`)
         mappers.add(name)

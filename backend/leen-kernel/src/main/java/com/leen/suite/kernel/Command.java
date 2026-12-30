@@ -1,26 +1,17 @@
 package com.leen.suite.kernel;
 
 import java.math.BigDecimal;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
-/** 业务写请求。只允许传目标单号和业务字段，经办人与岗位始终取自已验证会话。 */
-public record Command(
-    @jakarta.validation.constraints.NotBlank(message = "请选择业务动作") String action,
-    Long id,
-    @jakarta.validation.constraints.Size(max = 120, message = "名称不能超过 120 字") String title,
-    @jakarta.validation.constraints.Size(max = 290, message = "说明请控制在 290 字以内") String detail,
-    Integer qty,
-    BigDecimal amount
-) {
+/** 工作流业务对象：统一规范化字段，各动作按业务语义读取数量、金额等；不携带会话身份。 */
+public record Command(String action, Long id, String title, String detail, Integer qty, BigDecimal amount) {
     public Command {
         action = action == null ? "" : action;
         title = title == null ? "" : title.strip();
         detail = detail == null ? "" : detail.strip();
     }
 
-    public static ResponseStatusException invalid(String error) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, error);
+    public static BusinessException invalid(String error) {
+        return CommonError.INVALID_COMMAND.reject(error);
     }
 
     public String requiredTitle() {

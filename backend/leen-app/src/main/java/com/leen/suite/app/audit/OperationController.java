@@ -1,7 +1,7 @@
 package com.leen.suite.app.audit;
 
-import com.leen.suite.kernel.LedgerPage;
 import com.leen.suite.kernel.PageQuery;
+import com.leen.suite.kernel.PageResult;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/admin/operations")
 record OperationController(OperationLog log) {
     @PostMapping("/search")
-    LedgerPage<OperationLog.Entry> search(@Valid @RequestBody PageQuery query) {
+    PageResult<OperationLog.Entry> search(@Valid @RequestBody PageQuery query) {
         return log.search(query);
     }
 }

@@ -1,6 +1,5 @@
 package com.leen.suite.ai;
 
-import com.leen.suite.kernel.Command;
 import com.leen.suite.kernel.Row;
 import com.leen.suite.reporting.DashboardQuery;
 import org.springframework.ai.chat.client.ChatClient;
@@ -17,9 +16,9 @@ record KnowledgeSupport(
     @Value("${LEEN_SUPPORT_AI:false}") boolean supportModel
 ) {
     Answer support(String actor, String q) {
-        if (q == null || q.length() > 290 || KnowledgeSearch.normalize(q).length() < 2) throw Command.invalid(
-            "请输入至少两个有效字符，最多 290 字"
-        );
+        if (
+            q == null || q.length() > 290 || KnowledgeSearch.normalize(q).length() < 2
+        ) throw QuestionError.AI_INVALID_SEARCH.reject("请输入至少两个有效字符，最多 290 字");
         Row best = KnowledgeSearch.find(q, query.read(actor).records());
         if (best == null) return new Answer("未找到相关的已发布知识，请换关键词或提交人工工单。", "local");
         String source = "来源 #" + best.id() + "《" + best.title() + "》";

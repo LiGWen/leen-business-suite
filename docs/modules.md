@@ -24,6 +24,7 @@
 
 ## 4. 改功能应该去哪？
 
+- [第十课](api.md) 说明 HTTP 请求与视图、业务对象、数据库实体的边界。`leen-app` 和 `leen-identity` 中的 MapStruct 代码在编译时生成，不提交 `target`。导入 IDE 后如果找不到实现类，重新加载 Maven，打开注解处理或委托 Maven 编译。
 - [leen-kernel](../backend/leen-kernel) 维护 `Command`、`Row`、`Ledger`、`ActionModule` 和统一岗位策略。它不依赖具体业务实现。数据库适配器 [MybatisLedger](../backend/leen-app/src/main/java/com/leen/suite/app/persistence/MybatisLedger.java) 位于启动工程。
 - [leen-persistence](../backend/leen-persistence) 只放审计基类、分页适配等通用存储能力，不依赖其他工程模块。插件装配留在 `leen-app`，业务实体和 Mapper 留在各业务域。
 - [leen-identity](../backend/leen-identity) 管账号、部门、会话；[leen-crm](../backend/leen-crm) 管商机、跟进和转单；[leen-operations](../backend/leen-operations) 管人事、费用、采购申请与审批。

@@ -7,7 +7,9 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 /** HTTP 边界负责认证和管理端隔离，业务动作权限仍由工作流逐条判断。 */
@@ -27,7 +29,12 @@ class SessionSecurity {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, AccountLookup lookup) throws Exception {
+    SecurityFilterChain security(
+        HttpSecurity http,
+        AccountLookup lookup,
+        AuthenticationEntryPoint entryPoint,
+        AccessDeniedHandler denied
+    ) throws Exception {
         // 自定义头使跨域写请求触发预检。这里只接受同源调用，不开放跨域凭据。
         return http
             .csrf(c ->
@@ -47,7 +54,7 @@ class SessionSecurity {
                     .anyRequest()
                     .permitAll()
             )
-            .exceptionHandling(e -> e.authenticationEntryPoint((r, s, t) -> s.setStatus(401)))
+            .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(denied))
             .logout(l -> l.disable())
             .build();
     }

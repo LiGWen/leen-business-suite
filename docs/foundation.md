@@ -15,11 +15,11 @@
 - Spring Security 通过同源会话认证；管理路由要求管理员。`OperationMapping` 在读取正文前取注解和可信身份，这样格式错误及参数校验失败也能记录。安全层直接拦截的 401/403 记为 `access.denied`，未取得可信身份时记为 `anonymous`。
 - [DirectoryRequests](../backend/leen-identity/src/main/java/com/leen/suite/identity/DirectoryRequests.java) 以不可变对象表达部门、建号、改岗。`@RequestBody` 接收 JSON，`@Valid` 触发 Jakarta Bean Validation。非空、长度和范围放在请求对象；岗位权限、部门存在、密码字节数、状态和余额由业务逻辑判定。身份和路径中的目标账号不从正文绑定。`Ledger.Header` 与 `Ledger.Content` 分开表示内部单据状态、归属和内容，不暴露给浏览器。
 - [@Operation](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/Operation.java) 声明稳定名称。Spring AOP（面向切面编程）在 [OperationAspect](../backend/leen-app/src/main/java/com/leen/suite/app/OperationAspect.java) 中补充登录后身份和已注册的具体动作，例如 `business.report`。不保存入参对象、Cookie、密码、问题或模型回答。新增操作使用可代理的非 final 类和公开方法，避免同类自调用绕过切面。
-- `Workflow` 的事务把单据与业务事件一并提交。`Errors` 处理业务、校验和解析错误，保留 `message` 并提供 `code`、`requestId`。安全过滤器拒绝时可能只有状态码和请求编号响应头。接口结束后写 `operation_log`；写失败只增加监控计数并报错，不把已成功业务伪装成失败。它是排障记录，不是保证不丢失的合规审计。
+- `Workflow` 的事务把单据与业务事件一并提交。`ApiErrors` 处理业务、校验和解析错误，`ApiAccessHandler` 处理认证与授权拦截。新版由 [统一响应](api.md) 给出 `code`、`message`、`data` 和 `requestId`；旧版过滤器拒绝仍只保证状态码和请求编号响应头。接口结束后写 `operation_log`；写失败只增加监控计数并报错，不把已成功业务伪装成失败。它是排障记录，不是保证不丢失的合规审计。
 
 ## 查询与 SQL
 
-客户端向 `/api/crm/customers/search`、`/api/wms/movements/search` 或 `/api/admin/operations/search` 发送 POST，正文示例 `{"keyword":"department.create","page":1}`。携带同源会话、`Content-Type: application/json` 与 `X-Leen: 1`。省略关键词默认全部，页码默认 1，最多 1000000，关键词最多 120 字。每页 10 条，响应为 `records` 与 `more`。客户和库存保留 0.7 版 GET，沿用同一权限。日志按账号、动作或编号匹配，查询日志本身不生成新的成功操作记录。
+客户端向 `/api/crm/customers/search`、`/api/wms/movements/search` 或 `/api/admin/operations/search` 发送 POST，正文示例 `{"keyword":"department.create","page":1}`。携带同源会话、`Content-Type: application/json` 与 `X-Leen: 1`。省略关键词默认全部，页码默认 1，最多 1000000，关键词最多 120 字。每页 10 条。旧响应为 `records` 与 `more`，新版传 `X-Leen-Api: 2`，在 `data` 中另含 `page` 和 `size`。客户和库存保留 0.7 版 GET，沿用同一权限。日志按账号、动作或编号匹配，查询日志本身不生成新的成功操作记录。
 
 [MyBatis-Plus](persistence.md) 生成单表读写，复杂查询、视图投影与行锁在各模块的 Mapper XML 中声明。以[操作记录](../backend/leen-app/src/main/java/com/leen/suite/app/audit/OperationMapper.java)为例，新增使用 `BaseMapper.insert`，管理员检索使用[分页查询映射](../backend/leen-app/src/main/resources/mapper/app/OperationMapper.xml)。Flyway 管结构。`node tools/check-sql.mjs` 检查常见内联语句、映射归属与测试资源；Spring 集成测试验证真实绑定和执行。
 
