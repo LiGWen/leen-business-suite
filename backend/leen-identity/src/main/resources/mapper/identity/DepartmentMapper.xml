@@ -3,7 +3,7 @@
 <mapper namespace="com.leen.suite.identity.DepartmentMapper">
   <!-- 普通查询由 TableLogic 过滤；只有管理员恢复列表需要读到归档行。 -->
   <select id="archivedDepartments" resultType="com.leen.suite.identity.DepartmentEntity">
-    SELECT id, name, version, created_by, created_at, updated_by, updated_at
+    SELECT id, name, parent_id, version, created_by, created_at, updated_by, updated_at
     FROM department WHERE archived = TRUE ORDER BY id
   </select>
   <select id="lockActive" resultType="long">

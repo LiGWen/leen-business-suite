@@ -2,9 +2,9 @@
 
 一家零部件厂接了 100 件订单，报工 100 件，只检出 98 件合格品。仓库把这 98 件全发完了。欠客户的 2 件怎么办？货到没到，钱收齐了吗？
 
-**v0.11.1** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 67 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
+**v0.12.0** 用 21 个业务菜单、一个 Spring Boot 应用和一个 Vue 工作台演示从销售、备料、制造、检验、返工、补产到签收、收付款和订单成本核算的全过程。配有 70 段带中文字幕的无声浏览器实录。代码、文档和演示采用 [MIT 许可](LICENSE)。
 
-**本版新增：[第十课：统一接口与 MapStruct 转换](docs/api.md) · [分辨业务拒绝与登录失效](docs/videos/iam-api.mp4)**。新版工作台显示具体错误码和请求编号。旧客户端保留原有返回格式，不需要改地址或迁移数据库。
+**本版新增：[第十一课：组织、动态角色与数据权限](docs/access.md)**。用两个角色实现「只能维护自己的客户，可以查看本部门费用」。升级前先备份数据库，确认 [V12–V14 迁移与回退步骤](docs/operations.md)。原账号默认保留基础岗位。
 
 [部门更名、冲突与归档恢复](docs/directory.md) · [MyBatis-Plus 插件与审计](docs/persistence.md)
 
@@ -22,7 +22,7 @@
 
 ![订单管理：100 件已经发货并签收](docs/oms.png)
 
-这是单组织、固定岗位、小数据量的教学与业务验证版。已有事务、岗位鉴权、操作审计和数据库迁移；未完成生产环境的容量、安全、容灾或业务合规验收。只使用虚构数据。ERP 是套件内的业务和收付款台账，不操作银行账户，也未连接外部 ERP。
+这是单组织、小数据量的教学与业务验证版，支持基础岗位和自定义多角色两种授权模式。已有事务、岗位鉴权、操作审计和数据库迁移；未完成生产环境的容量、安全、容灾或业务合规验收。只使用虚构数据。ERP 是套件内的业务和收付款台账，不操作银行账户，也未连接外部 ERP。
 
 ## 本地启动
 
@@ -36,7 +36,7 @@ macOS / Linux，在 Bash 中执行：
 npm --prefix web ci && npm --prefix web run build && mvn -B clean package
 read -rs -p 'Local demo password (12-72 ASCII characters): ' LEEN_DEMO_PASSWORD
 export LEEN_DEMO_PASSWORD
-java -jar backend/leen-app/target/leen-suite-0.11.1.jar
+java -jar backend/leen-app/target/leen-suite-0.12.0.jar
 ```
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，首次可用 `admin` 浏览。下方每个步骤标出了推荐账号；8 个内置岗位账号在本机演示模式共用刚才设置的密码，个人账号有独立密码。换岗请先退出再登录，多人演练点击顶部刷新。左侧菜单可滚动，点击单号可追溯上游。PostgreSQL、独立岗位密码和模型配置见[部署说明](docs/operations.md)。
@@ -109,7 +109,7 @@ java -jar backend/leen-app/target/leen-suite-0.11.1.jar
 
 1. `admin` 打开「组织与权限」，[建立华南销售部和个人账号](docs/videos/iam-directory.mp4)，给 `sales.demo` 分配销售岗位。人事入职不会自动开通账号。
 2. 用隐私窗口登录 `sales.demo`，[新建 2 件、总价 300 元的商机](docs/videos/crm-personal.mp4)，确认经办人是个人账号而不是岗位名。另一个销售不能接管该商机。
-3. `admin` [停用账号并核对管理日志](docs/videos/iam-access.mp4)。原窗口下次访问受保护接口时需重新登录；重新启用后历史单据保留。部门只标记组织归属，不做部门数据隔离。
+3. `admin` [停用账号并核对管理日志](docs/videos/iam-access.mp4)。原窗口下次访问受保护接口时需重新登录；重新启用后历史单据保留。本课用基础岗位；按部门限制数据请继续[第十一课](docs/access.md)。
 4. `admin` [用两个窗口更名、归档和恢复部门](docs/videos/iam-departments.mp4)。旧版本保存返回 409，空部门可归档，恢复后保留原编号。详见[操作步骤](docs/directory.md)。
 
 ![组织与权限：部门、个人账号和登录记录](docs/iam-directory.png)
@@ -131,6 +131,18 @@ java -jar backend/leen-app/target/leen-suite-0.11.1.jar
 ## 第九课：通过请求编号定位操作
 
 `admin` 进入「组织与权限」，[新建部门并重复提交](docs/videos/iam-operations.mp4)。复制报错里的请求编号，在「操作日志」查询；再按 `department.create` 比较成功和失败。详见[框架讲解与调试步骤](docs/foundation.md)。
+
+## 第十课：统一接口与 MapStruct 转换
+
+[分辨业务拒绝与登录失效](docs/videos/iam-api.mp4)。工作台显示具体错误码和请求编号，旧客户端保留原有响应格式。见[接口教程](docs/api.md)。
+
+## 第十一课：组织与动态权限
+
+[按步骤练习](docs/access.md)。先用 `admin` 配置，再用独立隐私窗口登录个人账号，核对哪些记录能看、哪些按钮能用。
+
+1. [建立部门树、任职与多角色授权](docs/videos/iam-roles.mp4)：在「组织与权限」给渠道顾问授予本人客户和本部门费用查询，调整客户菜单目录、显示名称和内部路径。
+2. [核对客户备注和导出权限](docs/videos/crm-grants.mp4)：个人账号新增、修改、删除备注，导出当前页有权限的客户；验证不能成交或发起费用申请。
+3. [维护字典、参数并核对撤权历史](docs/videos/iam-options.mp4)：增加报销事由、设置单笔费用上限、刷新缓存，撤销渠道业务并核对变更前后值。
 
 ## 技术栈和源码入口
 

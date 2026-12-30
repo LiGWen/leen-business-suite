@@ -15,6 +15,11 @@ class DepartmentEntity extends AuditedEntity {
     private Long id;
 
     private String name;
+    private Long parentId;
+
+    public Long getParentId() {
+        return parentId;
+    }
 
     @Version
     private Long version;

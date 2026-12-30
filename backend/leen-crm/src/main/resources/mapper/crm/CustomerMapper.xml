@@ -11,7 +11,8 @@
   <select id="summaries" resultType="com.leen.suite.crm.domain.CustomerSummary">
     SELECT c.id, c.customer_name, c.account_owner, COALESCE(p.total,0) AS opportunities,
            COALESCE(p.active,0) AS active, COALESCE(f.contacts,0) AS follow_ups,
-           COALESCE(s.orders,0) AS orders, COALESCE(s.amount,0) AS contract_amount
+           COALESCE(s.orders,0) AS orders, COALESCE(s.amount,0) AS contract_amount,
+           c.memo, c.memo_version
     FROM crm_customer c
     LEFT JOIN (SELECT customer_id, COUNT(*) total, SUM(CASE WHEN d.status='跟进中' THEN 1 ELSE 0 END) active
                FROM crm_opportunity o JOIN document d ON d.id=o.document_id GROUP BY customer_id) p ON p.customer_id=c.id
@@ -20,7 +21,9 @@
     LEFT JOIN (SELECT customer_id, COUNT(*) orders, SUM(contract_amount) amount
                FROM sales_order GROUP BY customer_id) s ON s.customer_id=c.id
     <where>
-      <if test="!supervisor">c.account_owner = #{actor}</if>
+      <if test="!owners.unrestricted">c.account_owner IN
+        <foreach collection="owners.names" item="name" open="(" separator="," close=")">#{name}</foreach>
+      </if>
       <if test="keyword != ''">AND POSITION(LOWER(#{keyword}) IN LOWER(c.customer_name)) > 0</if>
     </where>
     ORDER BY c.id DESC

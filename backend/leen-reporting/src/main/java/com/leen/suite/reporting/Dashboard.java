@@ -12,5 +12,6 @@ public record Dashboard(
     Map<String, Long> metrics,
     List<Event> audit,
     List<MaterialBalance> materials,
-    Finance finance
+    Finance finance,
+    Map<Long, java.util.Set<String>> rowActions
 ) {}

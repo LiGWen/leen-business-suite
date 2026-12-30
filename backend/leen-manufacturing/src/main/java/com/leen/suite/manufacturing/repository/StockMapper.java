@@ -25,6 +25,7 @@ interface StockMapper extends BaseMapper<StockMapper.MovementEntity> {
     long finishedOnHand();
     List<StockLedger.Balance> balances();
     List<StockLedger.Movement> recent(
+        @Param("owners") com.leen.suite.kernel.ResourceAccess.Owners owners,
         @Param("keyword") String keyword,
         @Param("page") QueryWindow<StockLedger.Movement> page
     );

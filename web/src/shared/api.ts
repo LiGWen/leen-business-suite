@@ -19,9 +19,14 @@ export class ApiError extends Error {
 }
 
 /** 同源请求统一选择第二版；网络中断时写入可能已经提交，禁止自动重试。 */
-export function createApi(onUnauthorized: (error: ApiError) => void): RequestApi {
+export function createApi(
+  onUnauthorized: (error: ApiError) => void,
+  currentUser?: () => string | undefined,
+): RequestApi {
   return async function request<T>(route: string, body?: unknown, method = 'POST'): Promise<T> {
     const headers = new Headers({ 'X-Leen-Api': '2', Accept: 'application/json' })
+    const actor = currentUser?.()
+    if (actor && route !== 'login') headers.set('X-Leen-Actor', actor)
     const options: RequestInit = { headers }
     if (body !== undefined) {
       headers.set('Content-Type', 'application/json')

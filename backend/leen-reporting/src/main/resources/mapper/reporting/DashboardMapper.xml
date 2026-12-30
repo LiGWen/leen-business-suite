@@ -3,7 +3,18 @@
 <mapper namespace="com.leen.suite.reporting.DashboardMapper">
   <select id="documents" resultType="com.leen.suite.kernel.Row">
     SELECT id, kind, title, detail, qty, amount, status, parent_id, owner, created_at FROM document_read
-    <if test="!supervisor">
+    <choose>
+      <!-- 只拼接固定 SQL 结构，单据类型与归属账号全部绑定；零授权必须返回零行。 -->
+      <when test="scopes != null">
+        WHERE (1 = 0
+        <foreach collection="scopes" index="kind" item="scope">
+          OR (kind = #{kind}
+          <if test="!scope.unrestricted">
+            AND owner IN <foreach collection="scope.names" item="name" open="(" separator="," close=")">#{name}</foreach>
+          </if>)
+        </foreach>)
+      </when>
+      <when test="!supervisor">
       WHERE (kind NOT IN ('employee','purchase','expense','lead','receipt','payment','ticket','transfer','contact','processing')
              AND (kind != 'article' OR status = '已发布'))
          OR (owner = #{actor} AND kind IN ('expense','ticket'))
@@ -14,7 +25,8 @@
          OR (owner = #{actor} AND kind IN ('employee','transfer','purchase','payment'))
          OR (kind = 'payment' AND parent_id IN (SELECT id FROM document WHERE kind = 'purchase' AND owner = #{actor}))
       </if>
-    </if>
+      </when>
+    </choose>
     ORDER BY id DESC
   </select>
   <select id="events" resultType="com.leen.suite.reporting.Event">

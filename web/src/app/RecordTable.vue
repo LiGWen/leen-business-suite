@@ -6,7 +6,13 @@ import { kinds, operatorName, type Row, type User } from '../shared/domain'
 import type { Module } from '../shared/feature'
 import { number, quantity, time, type RecordIndex } from '../shared/records'
 
-const props = defineProps<{ user: User; area: Module; rows: Row[]; index: RecordIndex }>()
+const props = defineProps<{
+  user: User
+  area: Module
+  rows: Row[]
+  grants?: Record<number, string[]> | null
+  index: RecordIndex
+}>()
 const emit = defineEmits<{ open: [name: string, row: Row] }>()
 const pageSize = 12
 const page = ref(1)
@@ -22,9 +28,12 @@ const filtered = computed(() => {
 })
 // 先分页再计算当前页按钮，避免每行在模板内重复判断两次。
 const view = computed(() =>
-  filtered.value
-    .slice((page.value - 1) * pageSize, page.value * pageSize)
-    .map((row) => ({ row, options: rowActions(props.user, props.area.key, row, props.index) })),
+  filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize).map((row) => ({
+    row,
+    options: rowActions(props.user, props.area.key, row, props.index).filter(
+      (name) => !props.user.customAccess || props.grants?.[row.id]?.includes(name),
+    ),
+  })),
 )
 const pages = computed(() => Math.ceil(filtered.value.length / pageSize))
 watch([search, status, () => props.rows], () => {

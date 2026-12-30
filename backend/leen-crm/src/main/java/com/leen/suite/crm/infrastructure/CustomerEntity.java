@@ -13,6 +13,17 @@ class CustomerEntity {
     private String accountOwner;
     private String customerName;
 
+    private String memo;
+    private Long memoVersion;
+
+    public String getMemo() {
+        return memo;
+    }
+
+    public Long getMemoVersion() {
+        return memoVersion;
+    }
+
     CustomerEntity() {}
 
     CustomerEntity(String actor, String name) {

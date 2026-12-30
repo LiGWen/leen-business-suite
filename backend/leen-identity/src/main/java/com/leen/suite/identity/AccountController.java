@@ -19,9 +19,23 @@ class AccountController {
     private final AuthenticationManager auth;
     private final IdentityAudit audit;
 
-    AccountController(AuthenticationManager auth, IdentityAudit audit) {
+    private final AccessResolver resolver;
+    private final MenuMapper menus;
+
+    private final AdminViews views;
+
+    AccountController(
+        AuthenticationManager auth,
+        IdentityAudit audit,
+        AccessResolver resolver,
+        MenuMapper menus,
+        AdminViews views
+    ) {
+        this.views = views;
         this.auth = auth;
         this.audit = audit;
+        this.resolver = resolver;
+        this.menus = menus;
     }
 
     record Login(@jakarta.validation.constraints.NotBlank(message = "请填写账号") String username, String password) {
@@ -37,7 +51,10 @@ class AccountController {
         String department,
         Set<String> actions,
         Set<String> modules,
-        Set<String> ledgers
+        Set<String> ledgers,
+        Set<String> roleCodes,
+        boolean customAccess,
+        java.util.List<AdminViews.Menu> navigation
     ) {}
 
     @com.leen.suite.kernel.Operation("session.login")
@@ -71,15 +88,28 @@ class AccountController {
 
     @GetMapping("/me")
     Account me(Authentication auth) {
-        var staff = (StaffIdentity) auth.getPrincipal();
+        var session = (StaffIdentity) auth.getPrincipal();
+        var staff = session.access() == null ? resolver.resolve(session) : session;
+        if (staff == null) throw IdentityError.IAM_LOGIN_FAILED.reject("账号状态已变更，请重新登录");
         String role = staff.role();
+        var custom = staff.access();
+        var visible = custom == null ? AccessPolicy.modules(role) : custom.keys("menu:");
         return new Account(
             staff.getUsername(),
             role,
             staff.department(),
-            AccessPolicy.actions(role),
-            AccessPolicy.modules(role),
-            AccessPolicy.ledgers(role)
+            custom == null ? AccessPolicy.actions(role) : custom.keys("action:"),
+            visible,
+            custom == null ? AccessPolicy.ledgers(role) : custom.keys("ledger:"),
+            custom == null ? Set.of(role) : custom.roles(),
+            custom != null,
+            views.menus(
+                menus
+                    .selectList(null)
+                    .stream()
+                    .filter(m -> visible.contains(m.moduleKey()))
+                    .toList()
+            )
         );
     }
 

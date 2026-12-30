@@ -76,6 +76,12 @@ export function rowActions(user: User, area: string, row: Row, index: RecordInde
   return user.actions.filter((name) => {
     const action = actions[name]
     if (action?.area !== area || action.status !== row.status) return false
+    if (
+      user.role !== 'admin' &&
+      user.username !== row.owner &&
+      ['follow', 'win', 'lose', 'transfer', 'leave', 'arrive', 'pay'].includes(name)
+    )
+      return false
     if (action.kind && action.kind !== row.kind) return false
     return action.visible?.(row, index, user) ?? true
   })

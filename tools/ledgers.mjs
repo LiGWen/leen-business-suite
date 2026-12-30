@@ -17,7 +17,10 @@ export async function ledgerCourse(chapter) {
     const panel = page.getByRole('region', { name: '客户档案' })
     await panel.scrollIntoViewIfNeeded()
     await page.locator('.ledger[aria-busy=false] tbody tr:only-child').waitFor()
-    assert.deepEqual(await panel.locator('tbody td').allTextContents(), ['sales', customer, '2', '1', '2', '1', '800'])
+    // 基础销售岗可查合同汇总，新增的备注列应为空且没有编辑按钮。
+    const cells = await panel.locator('tbody td').allTextContents()
+    assert.deepEqual(cells.map((text) => text.trim()), ['sales', customer, '2', '1', '2', '1', '800', ''])
+    assert.equal(await panel.locator('tbody button').count(), 0)
     await cap('2 笔商机、1 笔跟进中、跟进 2 次，只有 1 张合同')
     await cap('合同额仍是 800 元，不含未成交报价，也不重复计算')
   })

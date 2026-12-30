@@ -19,7 +19,13 @@ record KnowledgeSupport(
         if (
             q == null || q.length() > 290 || KnowledgeSearch.normalize(q).length() < 2
         ) throw QuestionError.AI_INVALID_SEARCH.reject("请输入至少两个有效字符，最多 290 字");
-        Row best = KnowledgeSearch.find(q, query.read(actor).records());
+        var rows = query.read(actor).records();
+        var grants = com.leen.suite.kernel.AccessPolicy.custom(actor);
+        if (grants != null) rows = rows
+            .stream()
+            .filter(row -> grants.owners("action:support").permits(row.owner()))
+            .toList();
+        Row best = KnowledgeSearch.find(q, rows);
         if (best == null) return new Answer("未找到相关的已发布知识，请换关键词或提交人工工单。", "local");
         String source = "来源 #" + best.id() + "《" + best.title() + "》";
         var model = supportModel ? models.getIfAvailable() : null;

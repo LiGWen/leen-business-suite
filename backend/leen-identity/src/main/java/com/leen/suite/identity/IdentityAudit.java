@@ -13,8 +13,16 @@ class IdentityAudit {
 
     private final IdentityEventMapper events;
 
-    IdentityAudit(IdentityEventMapper events) {
+    private final ChangeMapper changes;
+
+    IdentityAudit(IdentityEventMapper events, ChangeMapper changes) {
+        this.changes = changes;
         this.events = events;
+    }
+
+    /** 与授权写入使用同一事务，只接收权限描述，不保存账号凭据。 */
+    void change(String target, String before, String after) {
+        changes.insert(new ChangeMapper.Change(AccessPolicy.currentActor(), target, before, after));
     }
 
     /** 管理事件取当前认证账号；登录失败等尚未认证的事件走显式账号入口。 */

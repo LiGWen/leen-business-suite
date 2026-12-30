@@ -15,7 +15,11 @@ record StockController(StockLedger stock) {
     @PostMapping("/movements/search")
     PageResult<StockLedger.Movement> movements(Principal user, @Valid @RequestBody PageQuery query) {
         AccessPolicy.requireLedger(user.getName(), "movements");
-        return PageResult.search(query, stock::recent);
+        var custom = AccessPolicy.custom(user.getName());
+        if (custom == null) return PageResult.search(query, stock::recent);
+        return PageResult.search(query, (term, offset, limit) ->
+            stock.recent(custom.owners("ledger:movements"), term, offset, limit)
+        );
     }
 
     @GetMapping("/movements")

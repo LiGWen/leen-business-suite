@@ -11,5 +11,7 @@ public record CustomerSummary(
     long active,
     long followUps,
     long orders,
-    BigDecimal contractAmount
+    BigDecimal contractAmount,
+    String memo,
+    long memoVersion
 ) {}

@@ -13,12 +13,15 @@ import AuditPanel from '../features/operations/AuditPanel.vue'
 import { roles } from '../shared/domain'
 import { metrics } from '../shared/metrics'
 import { number } from '../shared/records'
-import { actions, groups } from './catalog'
+import AdminPanel from '../features/identity/AdminPanel.vue'
+import { actions, modules } from './catalog'
 import { version } from '../../package.json'
 import { useWorkbench } from './useWorkbench'
 
 const {
   user,
+  preferences,
+  refreshSettings,
   ready,
   busy,
   error,
@@ -46,15 +49,19 @@ const {
 <template>
   <div v-if="!ready" class="loading">正在连接工作台…</div>
   <LoginForm v-else-if="!user" :busy="busy" :error="error" @login="login" />
+  <div v-else-if="!area" class="loading">
+    <p>当前账号没有可访问的菜单，请联系管理员分配角色。</p>
+    <button @click="logout">退出登录</button>
+  </div>
   <div v-else class="shell">
     <aside>
       <div class="brand">
         <Layers3 />
-        Leen 智造
+        {{ preferences?.title || 'Leen 智造' }}
       </div>
       <nav aria-label="业务模块">
-        <template v-for="m in visibleModules" :key="m.key">
-          <small v-if="groups[m.key]">{{ groups[m.key] }}</small>
+        <template v-for="(m, i) in visibleModules" :key="m.key">
+          <small v-if="m.category !== visibleModules[i - 1]?.category">{{ m.category }}</small>
           <button
             :data-module="m.key"
             :aria-current="m.key === key ? 'page' : undefined"
@@ -78,7 +85,8 @@ const {
           <RefreshCw />
         </button>
         <strong>
-          {{ user.department ? user.department + ' · ' : '' }}{{ roles[user.role] }} · {{ user.username }}
+          {{ user.department ? user.department + ' · ' : ''
+          }}{{ user.customAccess ? user.roleCodes.join('、') : roles[user.role] }} · {{ user.username }}
         </strong>
         <button class="icon" aria-label="退出登录" title="退出登录" :disabled="busy" @click="logout">
           <LogOut />
@@ -113,7 +121,12 @@ const {
         <p v-if="error && !dialog?.isOpen()" role="alert" class="error">{{ error }}</p>
         <p v-if="notice" role="status" class="note">{{ notice }}</p>
         <p v-if="answer" class="note" role="status">{{ answer }}</p>
-        <DirectoryPanel v-if="key === 'iam' && user.modules.includes('iam')" ref="directory" :api="api" />
+        <p v-if="preferences?.notice" class="note">{{ preferences.notice }}</p>
+        <template v-if="key === 'iam' && user.modules.includes('iam')">
+          <AdminPanel :api="api" :modules="modules" :actions="actions" :refresh="refreshSettings">
+            <DirectoryPanel ref="directory" :api="api" />
+          </AdminPanel>
+        </template>
         <template v-else>
           <FinancePanel
             v-if="key === 'fin' && data.finance"
@@ -123,7 +136,7 @@ const {
           <section v-else-if="key !== 'fin'" class="stats">
             <article v-for="k in area.cards" :key="k">
               <span>{{ metrics[k] }}</span>
-              <strong>{{ number(data.metrics[k] ?? 0) }}</strong>
+              <strong>{{ data.metrics[k] == null ? '—' : number(data.metrics[k]) }}</strong>
             </article>
             <article v-if="area.cards.length < 3">
               <span>本模块记录</span>
@@ -145,21 +158,28 @@ const {
             :refresh-on="data"
             @trace="open('trace', index.find($event))"
           />
+          <p v-if="user.customAccess" class="note">
+            仅统计授权范围内的单据。各环节范围可能不同，不代表全厂余额或进度。
+          </p>
           <MaterialPanel
-            v-if="key === 'mrp' || (['aps', 'wms', 'erp'].includes(key) && data.materials.length)"
+            v-if="
+              !user.customAccess &&
+              (key === 'mrp' || (['aps', 'wms', 'erp'].includes(key) && data.materials.length))
+            "
             :key="key"
             :materials="data.materials"
             :planning="key === 'mrp'"
             @plan="switchTo('mrp')"
             @filter="table?.filter($event)"
           />
-          <FulfillmentChart v-if="key === 'bi'" :values="data.metrics" />
+          <FulfillmentChart v-if="key === 'bi'" :values="data.metrics" :restricted="user.customAccess" />
           <RecordTable
             ref="table"
             :key="key"
             :user="user"
             :area="area"
             :rows="rows"
+            :grants="data.rowActions"
             :index="index"
             @open="open"
           />
@@ -169,6 +189,7 @@ const {
     </main>
     <ActionDialog
       ref="dialog"
+      :expenses="Object.values(preferences?.dictionaries.expense ?? {})"
       :data="data"
       :index="index"
       :busy="busy"

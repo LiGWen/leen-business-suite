@@ -1,6 +1,6 @@
 # 数据库字典与迁移规范
 
-迁移唯一入口为 [leen-app 的 Flyway 目录](../backend/leen-app/src/main/resources/db/migration/)。默认 H2 使用 PostgreSQL 兼容模式；持续集成另用 PostgreSQL 17。v0.11 沿用 v0.10 的 17 张应用表、82 个字段和 2 个查询视图，不含 Flyway 自管历史表。完整逐列中文定义见 [V8](../backend/leen-app/src/main/resources/db/migration/V8__schema_comments.sql)、[V9](../backend/leen-app/src/main/resources/db/migration/V9__operation_log.sql) 和 [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql)，类型、外键及约束见每一版原始建表脚本。
+迁移唯一入口为 [leen-app 的 Flyway 目录](../backend/leen-app/src/main/resources/db/migration/)。默认 H2 使用 PostgreSQL 兼容模式；持续集成另用 PostgreSQL 17。v0.12 包含 24 张应用表和 2 个查询视图，不含 Flyway 自管历史表。完整逐列中文定义见 [V8](../backend/leen-app/src/main/resources/db/migration/V8__schema_comments.sql)、[V9](../backend/leen-app/src/main/resources/db/migration/V9__operation_log.sql) 和 [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql)，类型、外键及约束见每一版原始建表脚本。
 
 ## 如何找表
 
@@ -13,6 +13,9 @@
 - V8 只补原有 16 张表与 69 个字段的数据库注释。V9 新建 `operation_log`，按请求编号唯一、时间和编号倒序。只有管理员可以查询。它用于排查接口问题，不替代业务事件账，不应据此计算成本。
 - [V10](../backend/leen-app/src/main/resources/db/migration/V10__movement_timestamp.sql) 为 `inventory_movement.moved_at` 增加数据库当前时间默认值，替代旧插入语句中的时间表达式。历史空时间不变。
 - [V11](../backend/leen-app/src/main/resources/db/migration/V11__department_audit.sql) 增加部门创建及修改账号与时间、`version`、`archived`。旧部门按第 1 版在用记录升级；原始创建信息保持空值，首次修改后才记录修改人和时间。归档不释放唯一名称。
+- [V12](../backend/leen-app/src/main/resources/db/migration/V12__organization.sql) 为 `department` 增加自引用上级，`staff_position` 记录组织岗位。个人账号可关联一个岗位并维护姓名、联系方式。旧部门全部为根节点。调动与归档共用 `directory_tree` 定义锁。
+- [V13](../backend/leen-app/src/main/resources/db/migration/V13__settings.sql) 新增 `system_option`。`param:` 存工作台公开参数，`type:` 存字典类型，其他按类型分组。仅新增、更新或停用，版本和用于判定缓存是否失效；禁止写入凭据。
+- [V14](../backend/leen-app/src/main/resources/db/migration/V14__access.sql) 新增 `access_role`、`access_permission`、`staff_role`、`access_menu`、`access_change`。角色授权、绑定及变更历史同事务写入。`staff_account.custom_access` 默认关闭，`edit_version` 与内部会话版本分开；`crm_customer.memo` 和 `memo_version` 用于备注并发控制，不影响客户唯一键。见[实操](access.md)。
 
 ## 改动流程
 

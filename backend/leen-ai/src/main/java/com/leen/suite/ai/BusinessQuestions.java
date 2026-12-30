@@ -1,5 +1,6 @@
 package com.leen.suite.ai;
 
+import com.leen.suite.kernel.AccessPolicy;
 import com.leen.suite.reporting.DashboardQuery;
 import com.leen.suite.reporting.ManagementSummary;
 import java.util.Map;
@@ -25,6 +26,32 @@ record BusinessQuestions(DashboardQuery query, ObjectProvider<ChatModel> models)
             ManagementSummary.finance(dashboard),
             "local"
         );
+        // 问数权限不能借助其他角色更宽的菜单范围读取明细或汇总。
+        var custom = AccessPolicy.custom(actor);
+        if (custom != null) {
+            var owners = custom.owners("action:ask");
+            var records = dashboard
+                .records()
+                .stream()
+                .filter(row -> owners.permits(row.owner()))
+                .toList();
+            long orders = records
+                .stream()
+                .filter(row -> row.kind().equals("order"))
+                .count();
+            long shipped = records
+                .stream()
+                .filter(row -> row.kind().equals("shipment"))
+                .mapToLong(row -> row.qty())
+                .sum();
+            return new Answer(
+                "问数授权范围内：订单 %d 笔，累计发货 %d 件。全厂库存、缺料与成本不在本次统计范围。".formatted(
+                    orders,
+                    shipped
+                ),
+                "local"
+            );
+        }
         Map<String, Long> m = dashboard.metrics();
         String materials =
             "待排订单按已发布的结构化清单计算，缺料 %d 种；待收料 %d 批，待领料 %d 单，累计转返工 %d 件。".formatted(

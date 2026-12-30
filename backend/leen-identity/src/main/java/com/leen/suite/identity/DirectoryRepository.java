@@ -71,6 +71,13 @@ class DirectoryRepository {
         staff.insert(new StaffEntity(username, hash, role, departmentId));
     }
 
+    AssignmentChange assignment(String username) {
+        var current = staff.selectById(username);
+        return current == null
+            ? null
+            : new AssignmentChange(username, current.getRoleKey(), current.getDepartmentId(), current.getEnabled());
+    }
+
     int assign(AssignmentChange assignment) {
         // 岗位和会话版本原子更新；不能把版本先查出来再加一。
         return staff.update(
@@ -80,20 +87,12 @@ class DirectoryRepository {
                 .set(StaffEntity::getRoleKey, assignment.role())
                 .set(StaffEntity::getDepartmentId, assignment.departmentId())
                 .set(StaffEntity::getEnabled, assignment.enabled())
+                .setIncrBy(StaffEntity::getEditVersion, 1)
                 .setIncrBy(StaffEntity::getRevision, 1)
         );
     }
 
     StaffIdentity identity(String username) {
         return staff.authenticateByName(username);
-    }
-
-    boolean current(StaffIdentity account) {
-        return staff.exists(
-            Wrappers.lambdaQuery(StaffEntity.class)
-                .eq(StaffEntity::getUsername, account.getUsername())
-                .eq(StaffEntity::getEnabled, true)
-                .eq(StaffEntity::getRevision, account.revision())
-        );
     }
 }

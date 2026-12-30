@@ -16,9 +16,34 @@ class StaffEntity {
     private String passwordHash;
 
     private String roleKey;
+    private String displayName;
+    private String contact;
+    private String positionCode;
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getContact() {
+        return contact;
+    }
+
+    public String getPositionCode() {
+        return positionCode;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
     private Long departmentId;
     private Boolean enabled;
     private Long revision;
+    private Long editVersion;
+
+    public Long getEditVersion() {
+        return editVersion;
+    }
 
     StaffEntity() {}
 

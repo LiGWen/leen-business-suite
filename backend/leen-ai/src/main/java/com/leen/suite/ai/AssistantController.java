@@ -26,12 +26,14 @@ public class AssistantController {
     @Operation("ai.support")
     @PostMapping("/support")
     public Answer support(Principal user, @Valid @RequestBody Question input) {
+        com.leen.suite.kernel.AccessPolicy.requireAction(user.getName(), "support");
         return knowledge.support(user.getName(), input.question());
     }
 
     @Operation("ai.ask")
     @PostMapping("/ask")
     public Answer ask(Principal user, @Valid @RequestBody Question input) {
+        com.leen.suite.kernel.AccessPolicy.requireAction(user.getName(), "ask");
         return questions.ask(user.getName(), input.question());
     }
 }

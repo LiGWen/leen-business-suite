@@ -55,13 +55,14 @@ watch(
       <h2>{{ title }}</h2>
       <div class="spacer"></div>
       <input type="search" :aria-label="prompt" :placeholder="prompt" v-model="draft" maxlength="120" />
+      <slot name="tools" :rows="rows" :keyword="keyword" :page="page" :busy="busy" />
       <button :disabled="busy">查询</button>
       <button type="button" :disabled="busy" @click="reset">重置</button>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="scroll" v-else-if="rows.length">
       <table :aria-label="title">
-        <slot :rows="rows" />
+        <slot :rows="rows" :reload="() => load(page)" />
       </table>
     </div>
     <p v-else class="info" role="status">{{ busy ? '正在查询…' : '暂无匹配记录' }}</p>

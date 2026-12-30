@@ -12,6 +12,20 @@ public final class StaffIdentity extends User implements RolePrincipal {
     private final String role;
     private final String department;
     private final long revision;
+    // 只装载在本次请求的身份副本中；不把同部门人员清单写入 Redis 或共享会话。
+    private transient com.leen.suite.kernel.ResourceAccess access;
+
+    StaffIdentity scoped(com.leen.suite.kernel.ResourceAccess grants) {
+        var copy = new StaffIdentity(getUsername(), "", role, department, isEnabled(), revision);
+        copy.eraseCredentials();
+        copy.access = grants;
+        return copy;
+    }
+
+    @Override
+    public com.leen.suite.kernel.ResourceAccess access() {
+        return access;
+    }
 
     StaffIdentity(String username, String hash, String role, String department, boolean enabled, long revision) {
         super(username, hash, enabled, true, true, true, List.of(new SimpleGrantedAuthority("ROLE_" + role)));

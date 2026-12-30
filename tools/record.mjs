@@ -1,3 +1,4 @@
+import { accessCourse } from './access-course.mjs'
 import { apiCourse } from './api-course.mjs'
 import { departmentCourse } from './departments.mjs'
 import { checkLoginForm, directoryCourse } from './directory.mjs'
@@ -29,7 +30,7 @@ const server = spawn(
   java,
   [
     '-jar',
-    'backend/leen-app/target/leen-suite-0.11.1.jar',
+    'backend/leen-app/target/leen-suite-0.12.0.jar',
     '--server.address=127.0.0.1',
     '--server.port=18937',
     '--spring.datasource.url=jdbc:h2:mem:video;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE',
@@ -62,11 +63,11 @@ try {
     })
     const auth = await ctx.request.post(origin + '/api/login', {
       headers: { 'X-Leen': '1' },
-      data: { username: role, password: role === 'sales.demo' ? personalPassword : password },
+      data: { username: role, password: ['sales.demo', 'team.demo'].includes(role) ? personalPassword : password },
     })
     assert.equal(auth.status(), 200)
     const page = await ctx.newPage()
-    page.setDefaultTimeout(5500)
+    page.setDefaultTimeout(12000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     const state = async () => (await ctx.request.get(origin + '/api/state')).json()
@@ -149,7 +150,8 @@ try {
         files.push([slug, await page.video().path()])
       }
     } catch (e) {
-      console.error(module, errors, (await page.locator('body').innerText()).slice(-900))
+      console.error(module, errors, (await page.locator('body').innerText()).slice(0, 1050))
+      console.error('Active controls:', await page.locator('main button').evaluateAll(nodes => nodes.slice(0, 24).map(node => [node.innerText, node.disabled, Object.keys(node.dataset)])))
       await page.screenshot({ path: 'backend/leen-app/target/failed.png' })
       throw e
     } finally {
@@ -352,7 +354,8 @@ try {
   const onlyFoundation = process.argv.includes('--foundation')
   const onlyDepartments = process.argv.includes('--departments')
   const onlyApi = process.argv.includes('--api')
-  const all = !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers && !onlyFoundation && !onlyDepartments && !onlyApi
+  const onlyAccess = process.argv.includes('--access')
+  const all = !onlyAccess && !onlyMaterials && !onlyFinance && !onlyDirectory && !onlyLedgers && !onlyFoundation && !onlyDepartments && !onlyApi
   if (all) await baseCourse()
   if (all || onlyMaterials) await materialsCourse(chapter)
   if (all || onlyFinance) await financeCourse(chapter)
@@ -364,6 +367,7 @@ try {
   if (all || onlyFoundation) await foundationCourse(chapter)
   if (all || onlyDepartments) await departmentCourse(chapter)
   if (all || onlyApi) await apiCourse(chapter)
+  if (all || onlyAccess) await accessCourse(chapter, origin, personalPassword)
   let srm = false
   for (const [name, path] of files) {
     const slug = name === 'srm' && srm ? 'srm-arrival' : name

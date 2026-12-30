@@ -51,9 +51,4 @@ class AccountLookup implements UserDetailsService {
         if (identity == null) throw new UsernameNotFoundException("账号或密码错误");
         return identity;
     }
-
-    /** 即使停用后又重新启用，旧会话的版本仍然不匹配。 */
-    boolean isCurrent(StaffIdentity staff) {
-        return staff.revision() == 0 || directory.current(staff);
-    }
 }

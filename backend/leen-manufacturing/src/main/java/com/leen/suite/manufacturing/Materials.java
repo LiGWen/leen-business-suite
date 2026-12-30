@@ -77,6 +77,7 @@ class Materials implements ActionModule {
             throw ManufacturingError.MES_MATERIAL_RULE.reject("请选择已发布子件版本");
         }
         Row child = ledger.lock(id, "product", "已发布");
+        AccessPolicy.requireTarget(actor, c.action(), child);
         if (
             ledger
                 .children(draft.id(), "assembly")

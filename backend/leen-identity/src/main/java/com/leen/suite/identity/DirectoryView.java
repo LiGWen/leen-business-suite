@@ -13,6 +13,7 @@ record DirectoryView(
     record Department(
         long id,
         String name,
+        Long parentId,
         long version,
         String createdBy,
         OffsetDateTime createdAt,

@@ -31,7 +31,7 @@ class SessionSecurity {
     @Bean
     SecurityFilterChain security(
         HttpSecurity http,
-        AccountLookup lookup,
+        AccessResolver resolver,
         AuthenticationEntryPoint entryPoint,
         AccessDeniedHandler denied
     ) throws Exception {
@@ -42,7 +42,7 @@ class SessionSecurity {
                     r -> r.getRequestURI().startsWith("/api/") && "1".equals(r.getHeader("X-Leen"))
                 )
             )
-            .addFilterBefore(new SessionRevisionFilter(lookup), AnonymousAuthenticationFilter.class)
+            .addFilterBefore(new SessionRevisionFilter(resolver), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(a ->
                 a
                     .requestMatchers("/api/login", "/actuator/health", "/error")

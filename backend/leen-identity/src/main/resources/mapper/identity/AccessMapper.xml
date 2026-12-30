@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leen.suite.identity.AccessMapper">
+  <select id="effective" resultType="com.leen.suite.identity.AccessMapper$Effective">
+    SELECT r.code, r.scope_key, p.permission_key FROM staff_role b
+    JOIN access_role r ON b.role_code = r.code AND r.enabled = TRUE
+    JOIN access_permission p ON r.code = p.role_code WHERE b.username = #{username}
+  </select>
+  <select id="accounts" resultType="com.leen.suite.identity.AccessMapper$AccountEdit">
+    SELECT username, custom_access, edit_version FROM staff_account ORDER BY username
+  </select>
+  <select id="account" resultType="com.leen.suite.identity.AccessMapper$Member">
+    SELECT username, custom_access, revision, department_id FROM staff_account WHERE username = #{username} AND enabled = TRUE
+  </select>
+  <select id="people" resultType="com.leen.suite.identity.AccessMapper$Person">
+    SELECT username, department_id FROM staff_account
+  </select>
+  <select id="branches" resultType="com.leen.suite.identity.AccessMapper$Branch">
+    SELECT id, parent_id FROM department WHERE archived = FALSE
+  </select>
+  <select id="grants" resultType="com.leen.suite.identity.AccessMapper$Grant">
+    SELECT role_code, permission_key FROM access_permission ORDER BY role_code, permission_key
+  </select>
+  <select id="bindings" resultType="com.leen.suite.identity.AccessMapper$Binding">
+    SELECT username, role_code FROM staff_role ORDER BY username, role_code
+  </select>
+  <update id="setMode">
+    UPDATE staff_account SET revision = revision + 1, edit_version = edit_version + 1, custom_access = #{custom}
+    WHERE username = #{username} AND edit_version = #{version}
+  </update>
+  <update id="invalidate">
+    UPDATE staff_account SET revision = revision + 1, edit_version = edit_version + 1 WHERE username IN
+      (SELECT username FROM staff_role WHERE role_code = #{role})
+  </update>
+  <delete id="clearGrants">DELETE FROM access_permission WHERE role_code = #{role}</delete>
+  <delete id="clearBindings">DELETE FROM staff_role WHERE username = #{username}</delete>
+  <insert id="grantResources">
+    INSERT INTO access_permission(role_code, permission_key) VALUES
+    <foreach collection="keys" item="key" separator=",">(#{role}, #{key})</foreach>
+  </insert>
+  <insert id="bindRoles">
+    INSERT INTO staff_role(username, role_code) VALUES
+    <foreach collection="roles" item="role" separator=",">(#{username}, #{role})</foreach>
+  </insert>
+</mapper>

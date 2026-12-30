@@ -115,9 +115,19 @@ public final class AccessPolicy {
         };
     }
 
+    /** 身份必须先匹配。没有自定义授权时才允许使用内置岗位的权限。 */
+    public static ResourceAccess custom(String actor) {
+        roleOf(actor);
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth == null ? null : ((RolePrincipal) auth.getPrincipal()).access();
+    }
+
     public static String requireLedger(String actor, String name) {
         String role = roleOf(actor);
-        if (!ledgers(role).contains(name)) throw forbidden();
+        var custom = custom(actor);
+        if (
+            custom == null ? !ledgers(role).contains(name) : !custom.grants().containsKey("ledger:" + name)
+        ) throw forbidden();
         return role;
     }
 
@@ -132,8 +142,19 @@ public final class AccessPolicy {
         }
     }
 
+    /** 主单和表单显式指定的关联单据都要在动作范围内。 */
+    public static void requireTarget(String actor, String action, Row target) {
+        var custom = custom(actor);
+        if (custom != null && (!custom.visible(target) || !custom.owners("action:" + action).permits(target.owner()))) {
+            throw CommonError.FORBIDDEN.reject("目标单据不在授权范围内");
+        }
+    }
+
     public static void requireAction(String actor, String action) {
-        if (!actions(roleOf(actor)).contains(action)) throw forbidden();
+        var grants = custom(actor);
+        if (
+            grants == null ? !actions(roleOf(actor)).contains(action) : !grants.grants().containsKey("action:" + action)
+        ) throw forbidden();
     }
 
     private static BusinessException forbidden() {

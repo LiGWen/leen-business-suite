@@ -6,7 +6,7 @@
 
 以报工为例：`report` 先锁定生产中的工单行，再汇总已报数，检查本次数量，最后增加检验批。并发请求在同一工单上排队。部分发货同理。该机制防止超量，但对新建、部分发货等动作并未提供跨请求幂等键；网络超时后先核对单据再重试。
 
-读操作按角色过滤。管理员与经理可读全部；其他人只能见自己创建的人员、费用、采购、商机，订单客户与金额仅销售和管理岗位可见。其他生产、库存和维修记录在组织内共享。工作台业务记录仍使用浏览器分页，客户档案和库存流水使用服务端分页。经营指标基于当前可见单据与组织共享的实物余额；大数据量下还需优化单据读取与聚合。应用只展示最近 100 条可见日志，原始记录仍保存在数据库。
+基础岗位模式下读操作按岗位过滤。管理员与经理可读全部；其他人只能见自己创建的人员、费用、采购、商机，订单客户与金额仅销售和管理岗位可见。其他生产、库存和维修记录在组织内共享。工作台业务记录仍使用浏览器分页，客户档案和库存流水使用服务端分页。经营指标基于当前可见单据与组织共享的实物余额；大数据量下还需优化单据读取与聚合。应用只展示最近 100 条可见日志，原始记录仍保存在数据库。
 
 ## v0.2 扩展与升级
 
@@ -42,7 +42,7 @@
 - `GET /api/admin/directory`：返回部门、个人账号和最近 100 条身份事件，不含密码摘要。
 - `POST /api/admin/departments`：提交 `name`，去掉首尾空格后 1–80 字，部门名不重复。
 - `POST /api/admin/users`：提交 `username`、`password`、`role`、`departmentId`。一个已有部门和一个非管理员岗位；账号创建后不可改名。
-- `PUT /api/admin/users/{username}`：提交 `role`、`departmentId`、`enabled`。每次保存增加账号版本，旧会话下次请求时失效；重新启用不会恢复旧会话。部门仅标记归属，不限制组织内共享数据。
+- `PUT /api/admin/users/{username}`：提交 `role`、`departmentId`、`enabled`。每次保存增加账号版本，旧会话下次请求时失效；重新启用不会恢复旧会话。基础岗位模式保留原有共享规则；自定义角色可按当前部门及下级限定范围。
 
 ## v0.6 模块化升级
 
@@ -53,6 +53,12 @@
 1. 从 v0.6 升级前停机备份。先在隔离副本上启动新 JAR，确认 Flyway 依次执行 [V6](../backend/leen-app/src/main/resources/db/migration/V6__domain_records.sql) 和 [V7](../backend/leen-app/src/main/resources/db/migration/V7__inventory_movements.sql)。只在确认迁移完成后开放写入。不要同时运行两个版本。
 2. 旧单号、状态、父单和账号不变。抽查同名不同销售的客户、旧报价及工单数量；用[第八课](ledgers.md)的核对方法检查收发流水和原料预留。外部报表若直接查 `document`，需切到 `document_read`；新商机、跟进、订单和工单不再双写旧业务字段。回退时用升级前备份配套旧 JAR，先处理切换后产生的新数据。
 3. 客户档案与库存流水采用服务端分页，其他工作台记录仍在浏览器分页。`GET /api/me` 的 `ledgers` 表示可查询的台账。`GET /api/crm/customers?keyword=海岚&page=1` 按客户名搜索；`GET /api/wms/movements?keyword=SEAL&page=1` 按物料编码或品名搜索。每页最多 10 行，返回 `records` 和是否还有下一页 `more`。关键词最多 120 字，页码 1–1000000，按字面子串匹配，不区分英文大小写。接口独立检查会话权限。
+
+## v0.12 组织与授权升级
+
+1. 在 v0.11.1 停写后备份应用和数据库，先用隔离副本演练 V12–V14，再整体切换。新增[表和默认值](database.md)，无需新增环境变量。旧部门成为根节点，旧个人账号继续使用原有基础岗位，不会自动限制到本部门。不要混跑旧版节点，旧版不识别自定义授权。使用 Redis 时换用新的会话命名空间，要求重新登录。
+2. 反向代理保留 `X-Leen-Actor`（前端当前账号，一致性检查，不是认证凭证）及原有请求头。核对老账号、客户、库存与历史审批后，按[第十一课](access.md)给测试账号分配两个角色，检查菜单、本人导出、改权失效、零授权、刷新参数与权限审计。切换后不沿用旧前端缓存。
+3. 回退先停写并保存升级后的变更，特别核对新增授权和撤权；成对恢复旧数据库与旧应用并废弃当前会话。恢复后按旧岗位重新评估权限，切勿用旧版直接读取 V14 库。字典、历史及备注需另行处理。
 
 ## v0.11 接口升级
 
@@ -82,13 +88,13 @@
 
 - 代码导读及变更示例见[源码阅读指南](code-tour.md)。执行 `npm --prefix tools ci` 后，可用 `npm --prefix tools run format` 格式化 Java、Vue、TypeScript 和 CSS，`npm --prefix tools run format:check` 只检查不修改。
 
-- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.11.1.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
-- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.11.1.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
+- 将 `JAVA_HOME` 指向 JDK 21，并让 `java -version` 与 `mvn -v` 使用同一版本。开发态先配置 `LEEN_DEMO_PASSWORD`，在根目录 `mvn -B clean package` 后执行 `java -jar backend/leen-app/target/leen-suite-0.12.0.jar`，也可直接在 IDE 启动 `Application`。另一终端 `npm --prefix web ci`、`npm --prefix web run dev`。Vite 将 `/api` 代理到本机 8080。
+- 正式打包顺序：前端 `npm --prefix web run build`，根目录 `mvn clean verify`。构建输出 `backend/leen-app/target/leen-suite-0.12.0.jar`。健康探针 `GET /actuator/health`。默认端口 8080，`PORT` 可改。
 - 测试默认用独立 H2 内存库。CI 另建 PostgreSQL 17 容器并设置 `TEST_DB_URL`、`TEST_DB_USER`、`TEST_DB_PASSWORD`。仅可使用专门的临时库 `leen_ci_test`，测试会清空其中的业务表。**禁止配置业务库作测试库。**
-- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V11，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
+- `UpgradeTest` 先建 V1 内存库并写入一笔欠交 2 件的订单及审计记录，再执行 V2 至 V14，核对已有金额、历史、未发数量和新补产工单。另用 V3 历史收发数据验证升级后的成本，用 V4 人事档案验证升级不会自动开通账号。V5 用例从含有跟进、代办成交和部分发货的数据开始，在 H2 与持续集成的 PostgreSQL 临时模式中核对视图、档案归属、数量和重复启动。此测试不接触本地 `data/`。
 - 测试覆盖登录、权限拦截、超量报工与出库、并发余额、质检回滚、自审拒绝、档案过滤、补产与签收、并发排程、收付款、双审、超限和知识检索。模型测试使用本机兼容接口替身，验证请求与响应，不评价真实模型质量。
 - `node tools/check-guides.mjs` 检查文档相对链接和视频索引。安装 tools 依赖后，加 `--decode` 可用 FFmpeg 逐个完整解码视频。
-- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory`、`--ledgers` 或 `--foundation` 可分别只演练第四、五、六、八、九课，`--departments` 单独演练双窗口冲突和部门归档，`--api` 演练第十课的业务拒绝和会话失效。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
+- 自动演练用本机 Chrome 和 Node 22。先 `npm --prefix tools ci`，在 `tools` 目录执行 `npx playwright install ffmpeg`，再在根目录 `node tools/record.mjs --smoke`。加 `--materials`、`--finance`、`--directory`、`--ledgers` 或 `--foundation` 可分别只演练第四、五、六、八、九课，`--departments` 单独演练双窗口冲突和部门归档，`--api` 演练第十课的业务拒绝和会话失效，`--access` 演练第十一课的多角色授权、客户备注与导出、配置和权限变更记录。移除 `--smoke` 可重录 `docs/videos` 和截图，会覆盖同名演示文件。要求 18937 端口空闲；脚本自己启动临时 Java 应用，随机生成演示密码，使用内存库，测试结束关闭应用。仅使用虚构数据。
 
 ## 服务端接口
 
@@ -126,6 +132,6 @@ GET `/api/me` 取身份，GET `/api/state` 取可见记录、指标与审计。P
 ## 生产准入清单（尚需在目标环境完成）
 
 1. 明确订单缺口、补产、返工、撤销、金额精度、审批层级和数据留存规则，由业务负责人验收。不把当前采购到货当作原料入库或付款凭证。
-2. 完善企业身份源接入、登录限流、多因素认证和部门数据隔离，评审对外 AI 数据策略及日志脱敏。反向代理终止 TLS，设置 `LEEN_HTTPS=true` 并限制服务监听和请求体积。
+2. 完善企业身份源接入、登录限流、多因素认证和跨组织隔离验证，评审对外 AI 数据策略及日志脱敏。反向代理终止 TLS，设置 `LEEN_HTTPS=true` 并限制服务监听和请求体积。
 3. PostgreSQL 定期备份并加密异地保存。在新库执行恢复演练，核对订单、批次和库存，再切换流量。升级前保留上一版制品和数据快照；不要只回退代码而忽略迁移兼容性。
 4. 为并发报工、超时重试、批量查询做压测，补充幂等令牌、告警、审计归档与故障演练。多实例需处理共享会话。按环境核验 CI、镜像和数据库版本后再上线。

@@ -12,7 +12,12 @@
   </select>
   <select id="recent" resultType="com.leen.suite.manufacturing.repository.StockLedger$Movement">
     SELECT source_id, movement_type, item_name, units_delta, operator_name, moved_at FROM inventory_movement
-    <if test="keyword != ''">WHERE POSITION(LOWER(#{keyword}) IN LOWER(item_name)) > 0</if>
+    <where>
+      <if test="!owners.unrestricted">operator_name IN
+        <foreach collection="owners.names" item="name" open="(" separator="," close=")">#{name}</foreach>
+      </if>
+      <if test="keyword != ''">AND POSITION(LOWER(#{keyword}) IN LOWER(item_name)) > 0</if>
+    </where>
     ORDER BY moved_at DESC NULLS LAST, source_id DESC
   </select>
 </mapper>

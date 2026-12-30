@@ -33,6 +33,7 @@ export type Finance = {
 
 /** 同一次工作台查询得到的可见数据；无财务权限时 finance 为 null。 */
 export type Snapshot = {
+  rowActions?: Record<number, string[]> | null
   finance: Finance | null
   materials: {
     code: string
@@ -47,9 +48,26 @@ export type Snapshot = {
   audit: { actor: string; action: string; recordId: number; at: string }[]
 }
 
+export type Navigation = {
+  moduleKey: string
+  label: string
+  category: string
+  routePath: string
+  positionNo: number
+  version: number
+}
+export type Preferences = {
+  title: string
+  notice: string
+  expenseLimit: number
+  dictionaries: Record<string, Record<string, string>>
+}
 export type User = {
   username: string
   role: string
+  roleCodes: string[]
+  customAccess: boolean
+  navigation: Navigation[]
   department: string | null
   actions: string[]
   modules: string[]

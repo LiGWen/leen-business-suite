@@ -46,6 +46,15 @@ public class StockLedger {
     }
 
     public List<Movement> recent(String keyword, int offset, int limit) {
-        return stock.recent(keyword, new QueryWindow<>(offset, limit));
+        return recent(com.leen.suite.kernel.ResourceAccess.Owners.all(), keyword, offset, limit);
+    }
+
+    public List<Movement> recent(
+        com.leen.suite.kernel.ResourceAccess.Owners owners,
+        String keyword,
+        int offset,
+        int limit
+    ) {
+        return stock.recent(owners, keyword, new QueryWindow<>(offset, limit));
     }
 }

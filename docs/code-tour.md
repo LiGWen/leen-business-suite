@@ -13,7 +13,7 @@
 
 在 [SuiteApi.action](../backend/leen-app/src/main/java/com/leen/suite/app/SuiteApi.java) 看 HTTP 入口，在 [Workflow.execute](../backend/leen-app/src/main/java/com/leen/suite/app/Workflow.java) 看事务边界。一次请求按以下顺序执行：
 
-1. [ActionRequest](../backend/leen-app/src/main/java/com/leen/suite/app/ActionConverter.java) 在 HTTP 入口校验字段，MapStruct 转为 [Command](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/Command.java) 规范化输入并按动作检查业务值，[AccessPolicy](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/AccessPolicy.java) 判断当前岗位能否报工。普通销售没有 `report` 权限。
+1. [ActionRequest](../backend/leen-app/src/main/java/com/leen/suite/app/ActionConverter.java) 在 HTTP 入口校验字段，MapStruct 转为 [Command](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/Command.java) 规范化输入并按动作检查业务值，[AccessPolicy](../backend/leen-kernel/src/main/java/com/leen/suite/kernel/AccessPolicy.java) 判断当前账号能否报工。基础销售岗位没有 `report` 权限。个人账号若切换为自定义角色，[AccessResolver](../backend/leen-identity/src/main/java/com/leen/suite/identity/AccessResolver.java) 按本次请求读取角色和部门，工作流同时检查动作与工单经办人范围，见[权限课](access.md)。
 2. [ActionRegistry](../backend/leen-app/src/main/java/com/leen/suite/app/ActionRegistry.java) 在启动时收集各域的动作。这里把 `report` 交给 [Production.report](../backend/leen-manufacturing/src/main/java/com/leen/suite/manufacturing/Production.java)。[MybatisLedger.lock](../backend/leen-app/src/main/java/com/leen/suite/app/persistence/MybatisLedger.java) 用 `SELECT … FOR UPDATE` 锁定原工单，并检查单据类型和当前状态。
 3. `Production.split` 在拿到锁后重新计算可报数。先完成的一笔把工单改成「已完工」并创建 40 件待检批，另一个请求拿到锁时发现状态不再是「生产中」，返回冲突。若第一笔只报了 30 件，第二笔会按剩余 10 件重新校验。
 4. `MybatisLedger.audit` 保存真实经办账号、动作和结果单号，`Row.mask` 处理返回值。任一步抛出运行时异常，整笔事务回滚。行锁防超量，不会自动识别所有重复请求，网络超时后应先刷新核对。

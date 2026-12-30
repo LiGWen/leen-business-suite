@@ -6,7 +6,13 @@ import { actions } from './catalog'
 import { kinds, operatorName, type Row, type Snapshot } from '../shared/domain'
 import { number, quantity, time, type RecordIndex } from '../shared/records'
 
-const props = defineProps<{ data: Snapshot; index: RecordIndex; busy: boolean; error: string }>()
+const props = defineProps<{
+  data: Snapshot
+  index: RecordIndex
+  busy: boolean
+  error: string
+  expenses: string[]
+}>()
 const emit = defineEmits<{ submit: [name: string, id: number | undefined, form: FormValues]; dismiss: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const active = ref('')
@@ -98,6 +104,14 @@ defineExpose({ open, close, isOpen: () => dialog.value?.open })
           </option>
         </select>
         <input
+          v-else-if="field === 'title' && active === 'apply'"
+          name="title"
+          required
+          maxlength="120"
+          list="expense-options"
+          v-model.trim="form.title"
+        />
+        <input
           v-else-if="field === 'qty' || field === 'amount'"
           type="number"
           :step="field === 'qty' ? 1 : 0.01"
@@ -115,6 +129,9 @@ defineExpose({ open, close, isOpen: () => dialog.value?.open })
           v-model.trim="form[field]"
         />
       </label>
+      <datalist id="expense-options">
+        <option v-for="label in expenses" :key="label" :value="label" />
+      </datalist>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="end">
         <button type="button" :disabled="busy" @click="close">取消</button>

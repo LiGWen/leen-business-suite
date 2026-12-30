@@ -3,6 +3,7 @@
 在本地运行 `git branch -a`、`git tag -n` 查看分支与标签。自动验证见[构建流程](../.github/workflows/verify.yml)。
 
 - `main`：稳定入口，适合直接演练最新课程。`develop`：下一版本的集成分支。两者在版本刚发布时可以指向同一个提交。
+- `feature/0.12-access`：组织、动态角色、数据范围、按钮、字典参数和权限历史；维护分支 `release/0.12`，标签 `v0.12.0`。见[第十一课](access.md)。
 - `feature/0.11-api-contracts`：统一接口响应、业务错误码和 MapStruct 分层转换，`v0.11.0` 保留最初实现。[第十课](api.md)介绍接口使用。`fix/0.11-customer-concurrency` 修复并发建档；`release/0.11` 更新到 `v0.11.1`。
 - `feature/0.10-persistence-guards`：部门变更、审计和分页插件，`release/0.10` 对应 `v0.10.0`。
 - `feature/0.9-mybatis-plus`（`release/0.9`、`v0.9.0`）：将所有业务模块的运行时数据库访问切换到 MyBatis-Plus，参见[持久层规范](persistence.md)。

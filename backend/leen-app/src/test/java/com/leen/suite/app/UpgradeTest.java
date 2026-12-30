@@ -68,8 +68,12 @@ class UpgradeTest {
         db.update(sql("test/v5-department"));
         db.update(sql("test/v5-documents"));
         db.update(sql("test/v5-events"));
+        // 在 V11 存量库插入个人账号，验证新增列的默认值不会改变旧岗权限或重置会话版本。
+        Flyway.configure().dataSource(source).target("11").load().migrate();
+        db.update(sql("test/v11-member"));
         var flyway = Flyway.configure().dataSource(source).load();
-        flyway.migrate();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(db.queryForObject(sql("test/v14-member"), Integer.class)).isOne();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(db.queryForObject(sql("test/legacy-department-count"), Integer.class)).isOne();
         assertThat(db.queryForObject(sql("test/customer-count"), Integer.class)).isEqualTo(2);

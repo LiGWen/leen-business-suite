@@ -39,6 +39,15 @@ class DirectoryController {
         return new Acknowledgement(true);
     }
 
+    record Parent(Long parentId, @jakarta.validation.constraints.Positive long version) {}
+
+    @Operation("department.move")
+    @PutMapping("/departments/{id}/parent")
+    public Acknowledgement move(@PathVariable long id, @Valid @RequestBody Parent input) {
+        directory.move(id, input.version(), input.parentId());
+        return new Acknowledgement(true);
+    }
+
     @Operation("department.archive")
     @PostMapping("/departments/{id}/archive")
     public Acknowledgement archive(@PathVariable long id, @Valid @RequestBody DepartmentVersion input) {
